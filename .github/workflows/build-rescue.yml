@@ -40,14 +40,15 @@ jobs:
           cp dist/initramfs.cpio.gz dist/rescue/
           cp config/boot/vram.txt dist/rescue/
           cp config/boot/bootargs.txt dist/rescue/bootargs-full.txt
-          { cat config/boot/bootargs.txt; echo ' nocturne.rescue=1'; } | tr -s ' ' > dist/rescue/bootargs.txt
+          # One single line: the loader reads the first line only.
+          printf '%s\n' 'console=tty0 loglevel=7 panic=10 nocturne.rescue=1' > dist/rescue/bootargs.txt
           {
             echo 'Nocturne OS - rescue boot files (shell only, no desktop)'
             echo ''
-            echo 'Copy to the USB drive (FAT32) or to /data/linux/boot/ on the console:'
+            echo 'Put these four files on the USB drive (FAT32) or in /data/linux/boot/ :'
             echo '  bzImage            from the nocturne-kernel artifact'
             echo '  initramfs.cpio.gz  from this artifact (BusyBox + GPU firmware)'
-            echo '  bootargs.txt       from this artifact (has nocturne.rescue=1)'
+            echo '  bootargs.txt       from this artifact'
             echo '  vram.txt           from this artifact'
             echo ''
             echo 'Then start the Linux loader payload. You get a Linux shell on the TV.'

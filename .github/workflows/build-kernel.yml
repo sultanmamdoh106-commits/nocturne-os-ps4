@@ -1,7 +1,7 @@
 name: Build kernel
 
 # Builds the Nocturne OS PS4 kernel on a GitHub-hosted Linux runner.
-# Result: artifact "nocturne-kernel" with dist/bzImage.
+# Result: artifact "nocturne-kernel" with dist/bzImage and the initramfs.
 
 on:
   workflow_dispatch:
@@ -10,6 +10,8 @@ on:
       - "config/kernel/**"
       - "config/nocturne.conf"
       - "kernel/**"
+      - "initramfs/**"
+      - "tools/fetch-firmware.sh"
       - ".github/workflows/build-kernel.yml"
 
 jobs:
@@ -33,27 +35,39 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential gcc-12 bc flex bison libssl-dev libelf-dev libncurses-dev \
-            rsync cpio python3 git file
+            rsync cpio python3 git file curl
           gcc-12 --version | head -1
 
       - name: Verify project
         run: make validate
 
+      - name: Fetch PS4 firmware blobs
+        run: make firmware
+
       - name: Build kernel
         run: JOBS="$(nproc)" CC=gcc-12 make kernel
+
+      - name: Build initramfs with BusyBox rescue shell and firmware
+        run: |
+          mkdir -p build/tools
+          curl -fL -o build/tools/busybox \
+            https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox
+          chmod +x build/tools/busybox
+          BUSYBOX="$PWD/build/tools/busybox" make initramfs
 
       - name: Report rejected config symbols
         if: always()
         run: |
           if [ -f dist/kernel-rejected-symbols.txt ]; then
-            echo "Fragment options missing from the final .config:"; cat dist/kernel-rejected-symbols.txt
+            echo "Fragment options missing from the final .config:"
+            cat dist/kernel-rejected-symbols.txt
           else
             echo "No missing fragment options recorded."
           fi
           cat dist/kernel-key-options.txt 2>/dev/null || true
           cat dist/kernel-build-info.txt 2>/dev/null || true
 
-      - name: Upload kernel
+      - name: Upload kernel and initramfs
         if: success()
         uses: actions/upload-artifact@v4
         with:

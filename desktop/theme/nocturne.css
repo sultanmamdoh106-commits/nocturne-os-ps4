@@ -1,0 +1,113 @@
+/* Nocturne OS — GTK3 theme
+ * Dark by default, large text, high contrast for a television at 3 metres.
+ * Loaded as ~/.config/gtk-3.0/gtk.css by the session.
+ */
+
+@define-color nocturne_bg      #0d1018;
+@define-color nocturne_panel   #161b26;
+@define-color nocturne_card    #1e2534;
+@define-color nocturne_line    #2c3548;
+@define-color nocturne_text    #eef2f9;
+@define-color nocturne_dim     #9aa7bd;
+@define-color nocturne_accent  #5aa9ff;
+@define-color nocturne_warn    #ffb454;
+@define-color nocturne_bad     #ff6b6b;
+
+* {
+  -GtkWidget-focus-line-width: 2;
+  -GtkWidget-focus-padding: 1;
+}
+
+window, .background {
+  background-color: @nocturne_bg;
+  color: @nocturne_text;
+  font-size: 15pt;
+}
+
+headerbar, .titlebar {
+  background-color: @nocturne_panel;
+  color: @nocturne_text;
+  border-color: @nocturne_line;
+  min-height: 48px;
+}
+
+button {
+  background-image: none;
+  background-color: @nocturne_card;
+  color: @nocturne_text;
+  border: 1px solid @nocturne_line;
+  border-radius: 10px;
+  padding: 12px 20px;
+  font-size: 14pt;
+}
+
+button:hover { background-color: #253048; }
+button:active, button:checked {
+  background-color: @nocturne_accent;
+  color: #07121f;
+  border-color: @nocturne_accent;
+}
+button:disabled { color: @nocturne_dim; }
+
+label.dim { color: @nocturne_dim; }
+label.h1 { font-size: 26pt; font-weight: bold; }
+label.value { font-size: 18pt; font-weight: bold; color: @nocturne_accent; }
+
+.app-tile {
+  background-color: @nocturne_card;
+  border: 2px solid @nocturne_line;
+  border-radius: 16px;
+  padding: 24px;
+  min-width: 220px;
+  min-height: 150px;
+}
+.app-tile:focus, .app-tile:hover {
+  border-color: @nocturne_accent;
+  background-color: #24304a;
+}
+
+.panel {
+  background-color: @nocturne_panel;
+  border-top: 2px solid @nocturne_line;
+  padding: 0 12px;
+}
+.panel button {
+  background: transparent;
+  border: none;
+  padding: 6px 14px;
+}
+.panel button:hover { background-color: #222b3d; border-radius: 8px; }
+
+.sidebar {
+  background-color: @nocturne_panel;
+  border-right: 1px solid @nocturne_line;
+  padding: 12px;
+}
+.sidebar button {
+  background: transparent;
+  border: none;
+  padding: 14px 18px;
+  border-radius: 10px;
+  text-align: left;
+}
+.sidebar button:checked { background-color: @nocturne_accent; color: #07121f; }
+
+.card {
+  background-color: @nocturne_card;
+  border: 1px solid @nocturne_line;
+  border-radius: 12px;
+  padding: 18px;
+}
+
+levelbar block.filled { background-color: @nocturne_accent; border-radius: 4px; }
+levelbar block.high { background-color: @nocturne_warn; }
+levelbar block.full { background-color: @nocturne_bad; }
+trough { background-color: #10141d; border-radius: 4px; }
+
+separator { background-color: @nocturne_line; min-width: 1px; min-height: 1px; }
+
+/* Light theme: add .light to the toplevel to invert the surfaces. */
+.light, .light .background { background-color: #f4f6fa; color: #131722; }
+.light .panel, .light headerbar { background-color: #e6eaf2; }
+.light .card, .light button { background-color: #ffffff; color: #131722; border-color: #c7cfdd; }
+.light label.dim { color: #5a6478; }

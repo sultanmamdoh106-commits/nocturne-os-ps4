@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Nocturne OS — openbox configuration for a 1080p television.
+     Large title bars, big resize borders, no animations. -->
+<openbox_config xmlns="http://openbox.org/3.4/rc">
+  <theme>
+    <name>Clearlooks</name>
+    <titleLayout>NLIMC</titleLayout>
+    <font place="ActiveWindow"><name>DejaVu Sans</name><size>12</size><weight>bold</weight></font>
+    <font place="InactiveWindow"><name>DejaVu Sans</name><size>12</size></font>
+    <font place="MenuHeader"><name>DejaVu Sans</name><size>12</size></font>
+    <font place="MenuItem"><name>DejaVu Sans</name><size>12</size></font>
+  </theme>
+  <desktops>
+    <number>2</number>
+    <names><name>Desktop</name><name>Media</name></names>
+  </desktops>
+  <resize>
+    <drawContents>no</drawContents>
+    <popupShow>Never</popupShow>
+  </resize>
+  <margins>
+    <top>0</top><bottom>64</bottom><left>0</left><right>0</right>
+  </margins>
+  <keyboard>
+    <keybind key="Super_L"><action name="ShowMenu"><menu>root-menu</menu></action></keybind>
+    <keybind key="A-F4"><action name="Close"/></keybind>
+    <keybind key="A-Tab"><action name="NextWindow"><dialog>none</dialog></action></keybind>
+  </keyboard>
+  <mouse>
+    <dragThreshold>8</dragThreshold>
+    <doubleClickTime>400</doubleClickTime>
+  </mouse>
+  <applications>
+    <application class="*"><decor>yes</decor><maximized>yes</maximized></application>
+  </applications>
+</openbox_config>

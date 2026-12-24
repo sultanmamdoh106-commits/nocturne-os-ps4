@@ -1,0 +1,1 @@
+root=LABEL=nocturne-root rw rootfstype=ext4 rootwait console=tty0 loglevel=5 panic=10 init=/sbin/init

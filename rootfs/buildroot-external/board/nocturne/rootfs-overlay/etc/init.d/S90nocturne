@@ -1,0 +1,35 @@
+#!/bin/sh
+# Start the Nocturne desktop on the console's tty1.
+# Runs after the network and device managers (S40/S41 on Buildroot).
+case "$1" in
+  start)
+    printf 'Starting Nocturne desktop: '
+    if [ ! -x /opt/nocturne/bin/nocturne-launcher ]; then
+      echo "SKIPPED (desktop files missing)"
+      exit 0
+    fi
+    if [ -e /tmp/.X0-lock ]; then
+      rm -f /tmp/.X0-lock
+    fi
+    # The console needs to be free for X, and the GPU node needs the video group.
+    su - nocturne -c "startx /opt/nocturne/xinitrc -- :0 vt1 -keeptty" \
+        > /var/log/nocturne-session.log 2>&1 &
+    echo "started (log: /var/log/nocturne-session.log)"
+    ;;
+  stop)
+    printf 'Stopping Nocturne desktop: '
+    pkill -f nocturne_panel.py 2>/dev/null || true
+    pkill -f '/usr/bin/X ' 2>/dev/null || true
+    echo "stopped"
+    ;;
+  restart)
+    "$0" stop
+    sleep 1
+    "$0" start
+    ;;
+  *)
+    echo "Usage: $0 {start|stop|restart}"
+    exit 1
+    ;;
+esac
+exit 0

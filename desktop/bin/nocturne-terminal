@@ -1,0 +1,2 @@
+#!/bin/sh
+exec xterm -fa "DejaVu Sans Mono" -fs 14 -bg "#0d1018" -fg "#eef2f9" -cr "#5aa9ff" "$@"

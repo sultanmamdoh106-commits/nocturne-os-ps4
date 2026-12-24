@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "description": "Nocturne OS application registry. 'exec' paths are relative to the desktop/ directory and are installed to /opt/nocturne/ on the console.",
+  "apps": [
+    {
+      "name": "Files",
+      "exec": "bin/nocturne-files",
+      "icon": "system-file-manager",
+      "categories": ["System"],
+      "comment": "Browse the root filesystem and USB drives."
+    },
+    {
+      "name": "Terminal",
+      "exec": "bin/nocturne-terminal",
+      "icon": "utilities-terminal",
+      "categories": ["System"],
+      "comment": "Text console on the desktop."
+    },
+    {
+      "name": "Settings",
+      "exec": "bin/nocturne-settings",
+      "icon": "preferences-system",
+      "categories": ["System"],
+      "comment": "Display, audio, network and about."
+    },
+    {
+      "name": "System Monitor",
+      "exec": "bin/nocturne-sysmon",
+      "icon": "utilities-system-monitor",
+      "categories": ["System"],
+      "comment": "CPU, memory and thermal readings."
+    },
+    {
+      "name": "Text Editor",
+      "exec": "bin/nocturne-editor",
+      "icon": "accessories-text-editor",
+      "categories": ["Development"],
+      "comment": "nano in a terminal."
+    },
+    {
+      "name": "Media Player",
+      "exec": "bin/nocturne-media",
+      "icon": "multimedia-player",
+      "categories": ["Media"],
+      "comment": "mpv with hardware decoding."
+    },
+    {
+      "name": "Browser",
+      "exec": "bin/nocturne-browser",
+      "icon": "web-browser",
+      "categories": ["Network"],
+      "comment": "NetSurf. Light pages only on 8 GiB unified memory."
+    },
+    {
+      "name": "Games and Emulation",
+      "exec": "bin/nocturne-emulation",
+      "icon": "applications-games",
+      "categories": ["Games"],
+      "comment": "RetroArch with the installed cores."
+    }
+  ]
+}

@@ -1,0 +1,185 @@
+# Nocturne OS — kernel configuration fragment
+#
+# Target: PS4 Slim, southbridge BELIZE B0 (0x20200), firmware 9.00,
+# AMD "Liverpool" APU (Jaguar x86-64 cores, GCN 1.0 graphics),
+# 8 GiB unified GDDR5. Confirmed on the target console.
+#
+# This fragment is merged onto the tree's own ps4_defconfig by
+# kernel/build-kernel.sh. Some symbols only exist in the patched PS4 tree.
+# The build script checks every symbol below against the merged .config and
+# prints the ones the tree did not accept (they are dropped, never faked).
+
+# --- CPU / platform ---------------------------------------------------------
+CONFIG_64BIT=y
+CONFIG_X86_64=y
+CONFIG_SMP=y
+CONFIG_NR_CPUS=8
+CONFIG_MCORE2=y
+CONFIG_X86_5LEVEL=n
+CONFIG_X86_INTEL_LPSS=n
+CONFIG_HZ_250=y
+CONFIG_HZ=250
+CONFIG_NO_HZ_IDLE=y
+CONFIG_HIGH_RES_TIMERS=y
+CONFIG_PREEMPT_VOLUNTARY=y
+CONFIG_GENERIC_CPU_DEVICES=y
+
+# The PS4 has no ACPI firmware and no EFI. The patched tree supplies platform
+# data for the southbridge and the APU directly.
+CONFIG_ACPI=n
+CONFIG_EFI=n
+CONFIG_DMIID=n
+
+# --- Memory ----------------------------------------------------------------
+CONFIG_FLATMEM=y
+CONFIG_MEMORY_HOTPLUG=n
+CONFIG_ZSWAP=y
+CONFIG_ZRAM=y
+CONFIG_ZRAM_DEF_COMP_ZSTD=y
+CONFIG_ZSMALLOC=y
+CONFIG_TRANSPARENT_HUGEPAGE=y
+CONFIG_TRANSPARENT_HUGEPAGE_MADVISE=y
+CONFIG_COMPACTION=y
+CONFIG_KSM=n
+
+# --- Graphics (AMD GCN 1.0 "Liverpool") -------------------------------------
+CONFIG_DRM=y
+CONFIG_DRM_AMDGPU=y
+CONFIG_DRM_AMDGPU_SI=y
+CONFIG_DRM_AMD_DC=y
+CONFIG_DRM_AMD_DC_DCN=n
+CONFIG_DRM_RADEON=n
+CONFIG_DRM_FBDEV_EMULATION=y
+CONFIG_FRAMEBUFFER_CONSOLE=y
+CONFIG_FRAMEBUFFER_CONSOLE_DEFERRED_TAKEOVER=y
+CONFIG_DRM_KMS_HELPER=y
+CONFIG_DRM_TTM=y
+CONFIG_DRM_BUDDY=y
+CONFIG_HSA_AMD=y
+
+# --- Storage ---------------------------------------------------------------
+CONFIG_BLK_DEV_INITRD=y
+CONFIG_INITRAMFS_SOURCE=""
+CONFIG_RD_GZIP=y
+CONFIG_RD_XZ=y
+CONFIG_BLK_DEV_SD=y
+CONFIG_BLK_DEV_LOOP=y
+CONFIG_BLK_DEV_RAM=y
+CONFIG_SCSI=y
+CONFIG_SCSI_MOD=y
+CONFIG_ATA=y
+CONFIG_SATA_AHCI=y
+CONFIG_ATA_GENERIC=y
+CONFIG_USB_STORAGE=y
+CONFIG_USB_UAS=y
+CONFIG_EXT4_FS=y
+CONFIG_EXT4_FS_POSIX_ACL=y
+CONFIG_EXT4_FS_SECURITY=y
+CONFIG_FS_ENCRYPTION=n
+CONFIG_VFAT_FS=y
+CONFIG_FAT_DEFAULT_IOCHARSET="utf8"
+CONFIG_EXFAT_FS=y
+CONFIG_NTFS3_FS=y
+CONFIG_ISO9660_FS=y
+CONFIG_SQUASHFS=y
+CONFIG_SQUASHFS_XZ=y
+CONFIG_TMPFS=y
+CONFIG_TMPFS_POSIX_ACL=y
+CONFIG_FUSE_FS=y
+CONFIG_OVERLAY_FS=y
+
+# --- USB -------------------------------------------------------------------
+CONFIG_USB=y
+CONFIG_USB_SUPPORT=y
+CONFIG_USB_XHCI_HCD=y
+CONFIG_USB_EHCI_HCD=y
+CONFIG_USB_OHCI_HCD=y
+CONFIG_USB_ACM=y
+CONFIG_USB_HID=y
+
+# --- Input (keyboard, mouse, DualShock 4) ----------------------------------
+CONFIG_INPUT=y
+CONFIG_INPUT_EVDEV=y
+CONFIG_INPUT_JOYDEV=y
+CONFIG_INPUT_UINPUT=y
+CONFIG_HID=y
+CONFIG_HID_GENERIC=y
+CONFIG_HID_SONY=y
+CONFIG_SONY_FF=y
+CONFIG_HID_LOGITECH=y
+CONFIG_HID_MICROSOFT=y
+CONFIG_HID_ELECOM=n
+
+# --- Audio -----------------------------------------------------------------
+CONFIG_SOUND=y
+CONFIG_SND=y
+CONFIG_SND_HDA_INTEL=y
+CONFIG_SND_HDA_CODEC_HDMI=y
+CONFIG_SND_USB_AUDIO=y
+CONFIG_SND_SOC=n
+
+# --- Networking ------------------------------------------------------------
+CONFIG_NET=y
+CONFIG_PACKET=y
+CONFIG_UNIX=y
+CONFIG_INET=y
+CONFIG_IPV6=y
+CONFIG_NETDEVICES=y
+# PS4 Slim (Belize): on-board GbE PHY is handled by the ps4 platform glue in
+# the patched tree; common PCIe NIC drivers are kept as fallback for USB-LAN.
+CONFIG_E1000E=y
+CONFIG_R8169=y
+CONFIG_USB_USBNET=y
+CONFIG_USB_NET_CDCETHER=y
+CONFIG_USB_NET_RNDIS_HOST=y
+CONFIG_CFG80211=y
+CONFIG_MAC80211=y
+# MT7668 (Wi-Fi + Bluetooth) driver ships with the PS4 tree. Belize Slim
+# boards have shipped with that chip; some carry a Marvell 88W8897 instead, so
+# the Marvell driver is enabled too. Only one of them will bind.
+CONFIG_MT7668=y
+CONFIG_MWIFIEX=y
+CONFIG_MWIFIEX_PCIE=y
+CONFIG_BT=y
+CONFIG_BT_HCIBTUSB=y
+
+# --- Thermal / monitoring --------------------------------------------------
+CONFIG_THERMAL=y
+CONFIG_THERMAL_DEFAULT_GOV_STEP_WISE=y
+CONFIG_CPU_THERMAL=y
+CONFIG_HWMON=y
+CONFIG_SENSORS_K10TEMP=y
+CONFIG_HW_RANDOM=y
+CONFIG_HW_RANDOM_AMD=y
+
+# --- Security / namespaces (needed by Flatpak and containers) --------------
+CONFIG_NAMESPACES=y
+CONFIG_USER_NS=y
+CONFIG_PID_NS=y
+CONFIG_NET_NS=y
+CONFIG_CGROUPS=y
+CONFIG_MEMCG=y
+CONFIG_SECCOMP=y
+CONFIG_SECURITY=y
+CONFIG_SECURITY_YAMA=y
+CONFIG_SECURITY_SELINUX=n
+CONFIG_SECURITY_APPARMOR=n
+
+# --- Misc ------------------------------------------------------------------
+CONFIG_IA32_EMULATION=y
+CONFIG_MODULES=y
+CONFIG_MODULE_UNLOAD=y
+CONFIG_KALLSYMS=y
+CONFIG_DEBUG_INFO=n
+CONFIG_DEBUG_KERNEL=n
+CONFIG_PRINTK=y
+CONFIG_MAGIC_SYSRQ=y
+CONFIG_PM=y
+CONFIG_PM_SLEEP=y
+CONFIG_FB=y
+CONFIG_VT=y
+CONFIG_VT_CONSOLE=y
+CONFIG_UNIX98_PTYS=y
+CONFIG_DEVTMPFS=y
+CONFIG_DEVTMPFS_MOUNT=y
+CONFIG_FW_LOADER=y

@@ -158,15 +158,23 @@ static int ext4_label(const char *dev, char *label, size_t label_len)
     return 0;
 }
 
-static int mount_ok(const char *source, const char *target, const char *fstype, const char *opts)
+/* ext4 rejects "rw" and "noatime" inside the mount data string: read-write and
+ * atime are VFS flags, not filesystem options. Pass them as flags instead. */
+static int mount_flags(const char *source, const char *target, const char *fstype,
+                       unsigned long flags, const char *opts)
 {
-    if (mount(source, target, fstype, 0, opts) == 0) {
+    if (mount(source, target, fstype, flags, opts) == 0) {
         msg("mounted %s on %s (%s)\n", source, target, fstype);
         return 0;
     }
     if (g_debug)
         msg("mount %s on %s failed: %s\n", source, target, strerror(errno));
     return -1;
+}
+
+static int mount_ok(const char *source, const char *target, const char *fstype, const char *opts)
+{
+    return mount_flags(source, target, fstype, 0, opts);
 }
 
 /* Keep the backing file open for as long as the loop device is in use. */
@@ -475,8 +483,8 @@ int main(void)
         fail("unsupported root= value '%s' (use LABEL= or /dev/)", root_spec);
     }
 
-    if (mount_ok(source, SYSROOT, "ext4", "rw,noatime") != 0) {
-        if (mount_ok(source, ROOT_LOWER, "ext4", "ro,noatime") != 0)
+    if (mount_ok(source, SYSROOT, "ext4", NULL) != 0) {
+        if (mount_flags(source, ROOT_LOWER, "ext4", MS_RDONLY, NULL) != 0)
             fail("cannot mount root filesystem %s", source);
         if (mount_overlay_root() != 0)
             fail("cannot make the read-only root filesystem writable");

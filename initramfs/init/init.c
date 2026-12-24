@@ -428,7 +428,7 @@ int main(void)
     int rescue;
 
     make_nodes();
-    msg("\n%s %s (%s) — initramfs\n", "Nocturne OS", "0.9.0", "Belize");
+    msg("\n%s %s (%s) — initramfs\n", "Nocturne OS", "0.9.4", "Belize");
 
     if (cmdline_get("nocturne.debug", buf, sizeof(buf)) && strcmp(buf, "1") == 0)
         g_debug = 1;
@@ -483,11 +483,19 @@ int main(void)
         fail("unsupported root= value '%s' (use LABEL= or /dev/)", root_spec);
     }
 
-    if (mount_ok(source, SYSROOT, "ext4", NULL) != 0) {
-        if (mount_flags(source, ROOT_LOWER, "ext4", MS_RDONLY, NULL) != 0)
+    if (mount(source, SYSROOT, "ext4", 0, NULL) != 0) {
+        int e = errno;
+        msg("ext4 read-write mount of %s FAILED: %s (errno %d)\n", source, strerror(e), e);
+        if (mount(source, ROOT_LOWER, "ext4", MS_RDONLY, NULL) != 0) {
+            int e2 = errno;
+            msg("ext4 read-only mount also FAILED: %s (errno %d)\n", strerror(e2), e2);
             fail("cannot mount root filesystem %s", source);
+        }
+        msg("mounted %s read-only on %s (ext4)\n", source, ROOT_LOWER);
         if (mount_overlay_root() != 0)
             fail("cannot make the read-only root filesystem writable");
+    } else {
+        msg("mounted %s on %s (ext4)\n", source, SYSROOT);
     }
 
     if (cmdline_get("init", init_path, sizeof(init_path)) == NULL)

@@ -35,12 +35,15 @@ initramfs image.
 1. Clones `KERNEL_REPO` at `KERNEL_BRANCH` (depth 1). Falls back to
    `KERNEL_BRANCH_FALLBACK` if the branch is gone.
 2. Records the exact commit in `dist/kernel-build-info.txt`.
-3. Starts from the tree's `x86_64_defconfig`, appends
-   `config/kernel/ps4-slim.fragment`, runs `olddefconfig`.
-4. Compares every enabled symbol in the fragment with the merged `.config` and
-   writes the rejected ones to `dist/kernel-rejected-symbols.txt`. Rejected
-   symbols are reported, never hidden.
+3. Copies the tree's own `config` file to `.config` and enables the Nocturne
+   extras (zram, exFAT, NTFS3, HID_SONY, mwifiex), then runs `olddefconfig`.
+4. Compares every enabled symbol in `config/kernel/ps4-slim.fragment` with the
+   final `.config` and writes the missing ones to
+   `dist/kernel-rejected-symbols.txt`. Missing symbols are reported, never hidden.
 5. Builds `bzImage` and fails loudly if the file is missing.
+
+The 5.15 tree builds with gcc. A newer 7.3.8 tree exists but needs clang, LTO
+and a proprietary firmware blob at build time, so it is not used here.
 
 ## What the rootfs build does
 

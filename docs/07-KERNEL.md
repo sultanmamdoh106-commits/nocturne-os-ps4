@@ -10,9 +10,13 @@ repository and branch) instead of pretending `defconfig` works.
 
 Trees referenced by this project:
 
-* `rmuxnet/ps4-linux-12xx` — current line, branches per southbridge.
-  This console reports Belize B0, so the branch is `aeolia-belize/7.0.8-Stable`,
-  LTS fallback `5.15.15`. A Baikal console would need `baikal/7.0.8-Stable`.
+* `feeRnt/ps4-linux-12xx` — public, builds with gcc, ships a ready kernel
+  configuration in its root `config` file. This console reports Belize B0 with
+  MT7668, and the maintainer lists branch **`5.15.15-belize`** for that board.
+  Fallback branch: `6.18.8-aeolia-belize`. A Baikal Slim would use a 5.4.247
+  branch instead.
+* `rmuxnet` (GitLab) — newer 7.3.8 tree, but it needs clang, LTO and a
+  proprietary SD8797 firmware blob at build time, so it is not used here.
 * `ps4-linux/ps4-linux-loader` — the loader that starts this kernel.
 
 Pin a commit, not a branch tip, for a release build. `dist/kernel-build-info.txt`
@@ -37,10 +41,12 @@ records what the build actually used.
 
 ## Applying and checking the fragment
 
-`kernel/build-kernel.sh` appends the fragment to the tree's `x86_64_defconfig`
-and runs `olddefconfig`. Kconfig silently drops symbols the tree does not know,
-so the script then compares every `=y`/`=m` line with the resulting `.config` and
-writes the differences to `dist/kernel-rejected-symbols.txt`.
+`kernel/build-kernel.sh` copies the tree's own proven `config` file to
+`.config`, enables a short extra list (zram, exFAT, NTFS3, HID_SONY, mwifiex),
+and runs `olddefconfig`. It does **not** overwrite the tested configuration with
+Nocturne's fragment. The fragment is a checklist: every `=y`/`=m` line in it is
+compared with the final `.config`, and anything missing is written to
+`dist/kernel-rejected-symbols.txt`.
 
 Treat that file as a to-do list, not as noise. A rejected `CONFIG_MT7668` means
 no Wi-Fi; a rejected `CONFIG_DRM_AMDGPU_SI` means no display.

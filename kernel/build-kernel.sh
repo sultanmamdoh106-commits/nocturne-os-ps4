@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
 # Build the Nocturne OS kernel from the PS4-patched tree.
 #
-# The PS4 hardware support (Baikal southbridge, Liverpool GPU, MT7668 Wi-Fi/BT)
-# is not upstream, so this uses a maintained PS4 tree. The script records the
-# exact commit, merges config/kernel/ps4-slim.fragment onto the tree default
-# configuration and reports every fragment symbol the tree rejected.
+# Source tree: feeRnt/ps4-linux-12xx, branch 5.15.15-belize. The PS4 hardware
+# support (Belize southbridge, Liverpool GPU, MT7668 Wi-Fi/BT) is not upstream,
+# so a patched tree is required. That branch is the one its maintainer lists for
+# a Slim console with a Belize board and MT7668.
 #
-# It stops with a clear message when the host lacks build prerequisites. It
-# never reports success unless arch/x86/boot/bzImage exists afterwards.
+# The tree ships a ready kernel configuration in the file "config". This script
+# uses it as the base, applies a few safe extras, adds Nocturne's own fragment
+# as a checklist, and reports every option the tree did not accept. It never
+# claims success unless arch/x86/boot/bzImage exists.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -21,47 +23,54 @@ mkdir -p "$OUT" "$ROOT/build"
 
 echo "== Nocturne OS kernel build =="
 echo "target : $NOCTURNE_TARGET"
+echo "board  : $DETECTED_SOUTHBRIDGE"
 echo "tree   : $KERNEL_REPO"
 echo "branch : $KERNEL_BRANCH"
 
 missing=()
-for tool in git make gcc ld python3 perl; do
+for tool in git make gcc ld python3 perl bison flex bc; do
     command -v "$tool" >/dev/null || missing+=("$tool")
 done
 if ((${#missing[@]})); then
     echo "STOP: missing host build tools: ${missing[*]}" >&2
+    echo "Install them (Debian/Ubuntu: build-essential bc flex bison libssl-dev libelf-dev)." >&2
     exit 2
 fi
-# kconfig needs these; they are build-time only, not shipped.
-for tool in bc flex bison; do
-    command -v "$tool" >/dev/null || echo "NOTE: '$tool' is missing. Configure it before building kconfig."
-done
-[ -e /usr/include/openssl/opensslv.h ] || echo "NOTE: OpenSSL headers not found (needed for module signing)."
 
 if [ ! -d "$SRC/.git" ]; then
     echo "cloning kernel tree (depth 1)…"
     if ! git clone --depth 1 --branch "$KERNEL_BRANCH" "$KERNEL_REPO" "$SRC"; then
-        echo "branch $KERNEL_BRANCH unavailable, trying fallback $KERNEL_BRANCH_FALLBACK" >&2
+        echo "branch $KERNEL_BRANCH unavailable, trying $KERNEL_BRANCH_FALLBACK" >&2
         rm -rf "$SRC"
         git clone --depth 1 --branch "$KERNEL_BRANCH_FALLBACK" "$KERNEL_REPO" "$SRC"
     fi
 fi
 
 COMMIT="$(git -C "$SRC" rev-parse HEAD)"
-VERSION_LINE="$(make -s -C "$SRC" kernelversion 2>/dev/null || echo unknown)"
 echo "commit : $COMMIT"
-echo "version: $VERSION_LINE"
 
-# Start from the tree's own console configuration, then merge the fragment.
-echo "--- base configuration"
-make -s -C "$SRC" x86_64_defconfig
+if [ ! -f "$SRC/config" ]; then
+    echo "STOP: this tree has no 'config' file; it is not the expected PS4 tree." >&2
+    exit 1
+fi
 
-echo "--- merging config/kernel/ps4-slim.fragment"
-# Appending is enough: olddefconfig resolves dependencies. Symbols the tree does
-# not know are dropped by kconfig, so check them afterwards instead of trusting.
-cat "$ROOT/config/kernel/ps4-slim.fragment" >> "$SRC/.config"
+echo "--- base configuration (tree file 'config')"
+cp "$SRC/config" "$SRC/.config"
+
+# Safe extras. Each symbol is enabled only if the tree knows it; unknown names
+# are skipped by scripts/config without stopping the build.
+echo "--- Nocturne extras"
+for opt in CONFIG_ZRAM CONFIG_ZSWAP CONFIG_EXFAT_FS CONFIG_NTFS3_FS \
+           CONFIG_HID_SONY CONFIG_SONY_FF CONFIG_MWIFIEX CONFIG_MWIFIEX_PCI \
+           CONFIG_INPUT_UINPUT CONFIG_USER_NS CONFIG_OVERLAY_FS; do
+    scripts/config --file "$SRC/.config" --enable "$opt" 2>/dev/null || \
+        echo "    skipped (unknown to this tree): $opt"
+done
+
 make -s -C "$SRC" olddefconfig
 
+# Checklist: compare every enabled symbol of the Nocturne fragment with the
+# configuration the tree really produced.
 REJECTED=()
 while read -r line; do
     case "$line" in
@@ -75,15 +84,17 @@ while read -r line; do
 done < "$ROOT/config/kernel/ps4-slim.fragment"
 
 if ((${#REJECTED[@]})); then
-    echo "--- fragment symbols not accepted by this tree (dropped by kconfig):"
+    echo "--- fragment options not enabled in the final .config:"
     printf '    %s\n' "${REJECTED[@]}"
     printf '%s\n' "${REJECTED[@]}" > "$OUT/kernel-rejected-symbols.txt"
-    echo "    see $OUT/kernel-rejected-symbols.txt"
+    echo "    list: $OUT/kernel-rejected-symbols.txt"
+else
+    echo "--- every fragment option is in the final .config"
+    rm -f "$OUT/kernel-rejected-symbols.txt"
 fi
 
-mkdir -p "$OUT"
-grep -E '^CONFIG_(DRM_AMDGPU|DRM_AMDGPU_SI|ATA|SATA_AHCI|MT7668|USB_XHCI_HCD|HID_SONY|BLK_DEV_INITRD)=' \
-    "$SRC/.config" | sort | tee "$OUT/kernel-key-options.txt"
+grep -E '^CONFIG_(DRM_AMDGPU|DRM_AMDGPU_SI|ATA|SATA_AHCI|MT7668|USB_XHCI_HCD|HID_SONY|BLK_DEV_INITRD|EXTRA_FIRMWARE)=' \
+    "$SRC/.config" | sort | tee "$OUT/kernel-key-options.txt" || true
 
 echo "--- compiling (-j$JOBS)"
 make -C "$SRC" -j"$JOBS" bzImage
@@ -93,17 +104,17 @@ if [ ! -s "$SRC/arch/x86/boot/bzImage" ]; then
     exit 1
 fi
 cp "$SRC/arch/x86/boot/bzImage" "$OUT/bzImage"
-cat > "$OUT/kernel-build-info.txt" <<EOF
-Nocturne OS kernel build
-tree        : $KERNEL_REPO
-branch      : $KERNEL_BRANCH
-commit      : $COMMIT
-version     : $VERSION_LINE
-built       : $(date -u +%Y-%m-%dT%H:%M:%SZ)
-jobs        : $JOBS
-config      : config/kernel/ps4-slim.fragment merged onto x86_64_defconfig
-bzImage     : $(sha256sum "$OUT/bzImage" | cut -d' ' -f1)
-EOF
+{
+    echo "Nocturne OS kernel build"
+    echo "tree        : $KERNEL_REPO"
+    echo "branch      : $KERNEL_BRANCH"
+    echo "commit      : $COMMIT"
+    echo "version     : $(make -s -C "$SRC" kernelversion)"
+    echo "built       : $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    echo "jobs        : $JOBS"
+    echo "base config : the tree's own 'config' file + Nocturne extras"
+    echo "bzImage     : $(sha256sum "$OUT/bzImage" | cut -d' ' -f1)"
+} | tee "$OUT/kernel-build-info.txt"
 sha256sum "$OUT/bzImage" | tee "$OUT/bzImage.sha256"
 ls -l "$OUT/bzImage"
-echo "done: $OUT/bzImage (unverified on hardware)"
+echo "done: $OUT/bzImage (compiled, not tested on hardware)"

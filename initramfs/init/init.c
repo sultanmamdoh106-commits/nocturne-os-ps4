@@ -440,7 +440,17 @@ int main(void)
     int rescue;
 
     make_nodes();
-    msg("\n%s %s (%s) — initramfs\n", "Nocturne OS", "0.9.5", "Belize");
+    msg("\n%s %s (%s) — initramfs\n", "Nocturne OS", "0.9.6", "Belize");
+    /* Print kernel version to help diagnose mount failures. */
+    {
+        char kv[256];
+        int kfd = open("/proc/version", O_RDONLY | O_CLOEXEC);
+        if (kfd >= 0) {
+            ssize_t kn = read(kfd, kv, sizeof(kv) - 1);
+            close(kfd);
+            if (kn > 0) { kv[kn] = '\0'; msg("kernel: %s", kv); }
+        }
+    }
 
     if (cmdline_get("nocturne.debug", buf, sizeof(buf)) && strcmp(buf, "1") == 0)
         g_debug = 1;
@@ -495,9 +505,42 @@ int main(void)
         fail("unsupported root= value '%s' (use LABEL= or /dev/)", root_spec);
     }
 
+    /* Report the ext4 feature bits so an unsupported feature is visible. */
+    {
+        char sb[1024];
+        int sfd = open(source, O_RDONLY | O_CLOEXEC);
+        if (sfd >= 0) {
+            if (pread(sfd, sb, sizeof(sb), 1024) == (ssize_t)sizeof(sb)) {
+                unsigned int compat, incompat, rocompat;
+                memcpy(&compat, sb + 96, 4);
+                memcpy(&incompat, sb + 100, 4);
+                memcpy(&rocompat, sb + 104, 4);
+                msg("ext4 features of %s: compat=0x%x incompat=0x%x ro_compat=0x%x\n",
+                    source, compat, incompat, rocompat);
+            }
+            close(sfd);
+        }
+    }
     if (mount(source, SYSROOT, "ext4", 0, NULL) != 0) {
         int e = errno;
         msg("ext4 read-write mount of %s FAILED: %s (errno %d)\n", source, strerror(e), e);
+        /* Dump kernel messages (EXT4/loop) to reveal the real reason. */
+        {
+            int kfd = open("/dev/kmsg", O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+            if (kfd >= 0) {
+                char kbuf[4096];
+                ssize_t kn;
+                msg("--- kernel messages (ext4/loop) ---\n");
+                while ((kn = read(kfd, kbuf, sizeof(kbuf) - 1)) > 0) {
+                    kbuf[kn] = '\0';
+                    if (strstr(kbuf, "EXT4") || strstr(kbuf, "ext4") ||
+                        strstr(kbuf, "loop") || strstr(kbuf, "unsupported"))
+                        msg("kmsg: %s", kbuf);
+                }
+                msg("--- end kernel messages ---\n");
+                close(kfd);
+            }
+        }
         if (mount(source, ROOT_LOWER, "ext4", MS_RDONLY, NULL) != 0) {
             int e2 = errno;
             msg("ext4 read-only mount also FAILED: %s (errno %d)\n", strerror(e2), e2);

@@ -42,8 +42,8 @@ UNKNOWN=()
 while read -r sym; do
     case "$sym" in
         BR2_*)
-            if ! grep -rq --include='Config.in*' -m1 "^[[:space:]]*config ${sym#BR2_}\$" "$BR" \
-                2>/dev/null && ! grep -rq "^config ${sym#BR2_}\$" "$BR" 2>/dev/null; then
+            if ! grep -rq --include='Config.in*' -m1 "^[[:space:]]*config ${sym}\$" "$BR" \
+                2>/dev/null && ! grep -rq "^config ${sym}\$" "$BR" 2>/dev/null; then
                 UNKNOWN+=("$sym")
             fi
             ;;
@@ -83,7 +83,9 @@ if [ -f "$IMAGES/rootfs.tar.xz" ]; then
 else
     tar -C "$IMAGES/rootfs" -cJf "$OUT/distro.tar.xz" .
 fi
-( cd "$OUT" && sha256sum rootfs.ext4 distro.tar.xz > SHA256SUMS )
+echo "compressing rootfs.ext4 (the raw image is 4 GiB, too big to download)"
+gzip -9 -f "$OUT/rootfs.ext4"
+( cd "$OUT" && sha256sum rootfs.ext4.gz distro.tar.xz > SHA256SUMS )
 echo "done:"
 ls -l "$OUT"
-echo "Write rootfs.ext4 to a USB drive (docs/04-INSTALL-PS4.md). Nothing here was tested on a console."
+echo "Write rootfs.ext4.gz to a USB drive (docs/04-INSTALL-PS4.md). Nothing here was tested on a console."

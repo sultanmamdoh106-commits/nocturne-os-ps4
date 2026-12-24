@@ -1,1 +1,19 @@
-source "$BR2_EXTERNAL_NOCTURNE_PATH/package/*/Config.in"
+# Nocturne OS external tree (BR2_EXTERNAL).
+#
+# This tree adds no packages of its own: every package used by the
+# PlayStation 4 Slim image is selected in
+# configs/nocturne_slim_defconfig from upstream Buildroot.
+#
+# Do not add a "source .../package/*/Config.in" line here unless the
+# package/ directory exists: Buildroot refuses to load the tree when a
+# sourced file is missing ("can't open file .../package/*/Config.in").
+
+menu "Nocturne OS"
+
+config BR2_EXTERNAL_NOCTURNE_MARKER
+	bool "Nocturne OS board support"
+	default y
+	help
+	  Marker only. The board support files live in board/nocturne/.
+
+endmenu

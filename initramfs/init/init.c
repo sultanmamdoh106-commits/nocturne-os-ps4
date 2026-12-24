@@ -404,7 +404,15 @@ static void jump_root(const char *init)
         fail("chroot failed: %s", strerror(errno));
     msg("Handing over to %s\n", init);
     /* argv[0] must be "init" so a busybox binary runs its init applet. */
-    execl(init, "init", (char *)NULL);
+    if (strstr(init, "busybox") != NULL)
+        execl(init, "init", (char *)NULL);
+    else {
+        const char *base = init;
+        char *slash = strrchr(init, '/');
+        if (slash != NULL)
+            base = slash + 1;
+        execl(init, base, (char *)NULL);
+    }
     fail("exec %s failed: %s", init, strerror(errno));
 }
 
@@ -442,7 +450,7 @@ int main(void)
     int rescue;
 
     make_nodes();
-    msg("\n%s %s (%s) — initramfs\n", "Nocturne OS", "0.9.7", "Belize");
+    msg("\n%s %s (%s) — initramfs\n", "Nocturne OS", "0.9.9", "Belize");
     /* Print kernel version to help diagnose mount failures. */
     {
         char kv[256];
@@ -570,13 +578,31 @@ int main(void)
         msg("mounted %s on %s (ext4)\n", source, SYSROOT);
     }
 
+    /* Pick an init that actually exists in the mounted root. /sbin/init may be
+     * a symlink (Alpine) or missing; fall back to a bundled busybox or shell. */
     if (cmdline_get("init", init_path, sizeof(init_path)) == NULL)
         snprintf(init_path, sizeof(init_path), "/sbin/init");
-    if (access(init_path, X_OK) != 0) {
-        char alt[300];
-        snprintf(alt, sizeof(alt), "%s%s", SYSROOT, init_path);
-        if (access(alt, X_OK) != 0)
-            msg("warning: %s not found in the root filesystem\n", init_path);
+    {
+        const char *candidates[] = { init_path, "/sbin/init", "/bin/busybox.static",
+                                     "/bin/busybox", "/sbin/busybox", "/bin/sh", NULL };
+        int found = 0;
+        size_t ci;
+        for (ci = 0; candidates[ci] != NULL; ci++) {
+            char full[512];
+            struct stat st;
+            snprintf(full, sizeof(full), "%s%s", SYSROOT, candidates[ci]);
+            if (lstat(full, &st) == 0) {
+                snprintf(init_path, sizeof(init_path), "%s", candidates[ci]);
+                found = 1;
+                break;
+            }
+        }
+        if (!found) {
+            msg("warning: no init found in the root filesystem\n");
+            snprintf(init_path, sizeof(init_path), "/bin/sh");
+        } else {
+            msg("using init: %s\n", init_path);
+        }
     }
 
     if (rescue && access("/bin/sh", X_OK) == 0) {

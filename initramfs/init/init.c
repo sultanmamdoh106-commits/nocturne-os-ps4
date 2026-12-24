@@ -19,6 +19,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/loop.h>
+#include <linux/fs.h>
 #include <sys/ioctl.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -440,7 +441,7 @@ int main(void)
     int rescue;
 
     make_nodes();
-    msg("\n%s %s (%s) — initramfs\n", "Nocturne OS", "0.9.6", "Belize");
+    msg("\n%s %s (%s) — initramfs\n", "Nocturne OS", "0.9.7", "Belize");
     /* Print kernel version to help diagnose mount failures. */
     {
         char kv[256];
@@ -511,12 +512,27 @@ int main(void)
         int sfd = open(source, O_RDONLY | O_CLOEXEC);
         if (sfd >= 0) {
             if (pread(sfd, sb, sizeof(sb), 1024) == (ssize_t)sizeof(sb)) {
-                unsigned int compat, incompat, rocompat;
+                unsigned int compat, incompat, rocompat, blocks;
+                unsigned long long devbytes = 0;
                 memcpy(&compat, sb + 96, 4);
                 memcpy(&incompat, sb + 100, 4);
                 memcpy(&rocompat, sb + 104, 4);
+                memcpy(&blocks, sb + 4, 4);
                 msg("ext4 features of %s: compat=0x%x incompat=0x%x ro_compat=0x%x\n",
                     source, compat, incompat, rocompat);
+                msg("ext4 superblock: blocks=%u (about %u MiB)\n", blocks,
+                    (unsigned)(blocks / 256));
+                if (ioctl(sfd, BLKGETSIZE64, &devbytes) == 0) {
+                    unsigned long long devblocks = devbytes / 4096;
+                    msg("backing device size: %llu bytes (%llu blocks)\n", devbytes, devblocks);
+                    if (blocks > devblocks) {
+                        msg("ERROR: image is truncated or incomplete.\n");
+                        msg("The filesystem says %u blocks but the file on the USB drive has %llu blocks.\n",
+                            blocks, devblocks);
+                        msg("Copy the full nocturne-root.ext4 again and check its size (2048 MiB).\n");
+                        fail("root filesystem image is smaller than its ext4 superblock");
+                    }
+                }
             }
             close(sfd);
         }

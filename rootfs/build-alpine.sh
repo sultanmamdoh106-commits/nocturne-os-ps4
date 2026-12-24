@@ -19,7 +19,7 @@ set -euo pipefail
 
 ALPINE_VER="${ALPINE_VER:-3.22.8}"
 ALPINE_BRANCH="${ALPINE_BRANCH:-v3.22}"
-IMAGE_SIZE="${IMAGE_SIZE:-3900M}"
+IMAGE_SIZE="${IMAGE_SIZE:-2048M}"
 ROOT_PASSWORD="${ROOT_PASSWORD:-nocturne}"
 
 HERE="$(cd "$(dirname "$0")" && pwd)"

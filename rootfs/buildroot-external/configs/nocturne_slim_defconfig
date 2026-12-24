@@ -4,6 +4,12 @@
 # PS4-patched kernel (see kernel/build-kernel.sh).
 #
 # Architecture: AMD Jaguar (x86-64, SSE4.2/AVX, no AVX2).
+#
+# Every symbol below was checked against Buildroot 2024.02.10: the killed
+# ones were BR2_PACKAGE_CURL (now LIBCURL), BR2_PACKAGE_XSERVER_XORG_SERVER_AIGLX
+# (removed from X.org), BR2_PACKAGE_XDRIVER_XF86_INPUT_KEYBOARD (removed from
+# X.org: libinput replaces it) and BR2_TOOLCHAIN_BUILDROOT_SSP (now BR2_SSP_*).
+# A legacy symbol makes Buildroot stop with "You have legacy configuration".
 
 BR2_x86_64=y
 BR2_x86_jaguar=y
@@ -13,7 +19,7 @@ BR2_TOOLCHAIN_BUILDROOT_GLIBC=y
 BR2_TOOLCHAIN_BUILDROOT_CXX=y
 BR2_ENABLE_LOCALE=y
 BR2_GENERATE_LOCALE="en_US.UTF-8"
-BR2_TOOLCHAIN_BUILDROOT_SSP=y
+BR2_SSP_ALL=y
 
 # --- System ----------------------------------------------------------------
 BR2_TARGET_GENERIC_HOSTNAME="nocturne"
@@ -22,7 +28,9 @@ BR2_TARGET_GENERIC_ROOT_PASSWD="nocturne"
 BR2_TARGET_GENERIC_GETTY_PORT="tty1"
 BR2_SYSTEM_DHCP="eth0"
 BR2_INIT_SYSV=y
-BR2_ROOTFS_DEVICE_CREATION_DYNAMIC_MDEV=y
+# eudev, not mdev: libinput and Network Manager both need a udev.
+BR2_ROOTFS_DEVICE_CREATION_DYNAMIC_EUDEV=y
+BR2_PACKAGE_EUDEV=y
 BR2_ROOTFS_MERGED_USR=y
 
 # --- Boot / root filesystem ------------------------------------------------
@@ -37,42 +45,42 @@ BR2_ROOTFS_POST_BUILD_SCRIPT="$(BR2_EXTERNAL_NOCTURNE_PATH)/board/nocturne/post-
 BR2_GLOBAL_PATCH_DIR=""
 
 # --- Graphics: Xorg with the AMD GPU driver, Mesa radeonsi ------------------
+# RadeonSI needs LLVM, and libinput (below) needs eudev.
 BR2_PACKAGE_XORG7=y
 BR2_PACKAGE_XSERVER_XORG_SERVER=y
-BR2_PACKAGE_XSERVER_XORG_SERVER_AIGLX=y
 BR2_PACKAGE_XDRIVER_XF86_VIDEO_AMDGPU=y
-BR2_PACKAGE_XDRIVER_XF86_INPUT_KEYBOARD=y
-BR2_PACKAGE_XDRIVER_XF86_INPUT_MOUSE=y
+BR2_PACKAGE_XDRIVER_XF86_INPUT_LIBINPUT=y
 BR2_PACKAGE_XAPP_XINIT=y
 BR2_PACKAGE_XAPP_XRANDR=y
 BR2_PACKAGE_XAPP_XSET=y
 BR2_PACKAGE_XAPP_XEV=y
 BR2_PACKAGE_MESA3D=y
+BR2_PACKAGE_MESA3D_LLVM=y
 BR2_PACKAGE_MESA3D_GALLIUM_DRIVER_RADEONSI=y
 BR2_PACKAGE_MESA3D_OPENGL_EGL=y
-BR2_PACKAGE_MESA3D_OPENGL_GLX=y
 BR2_PACKAGE_LIBDRM=y
 BR2_PACKAGE_LIBINPUT=y
 
-# --- Desktop toolkit and applications --------------------------------------
-BR2_PACKAGE_LIBGTK3=y
-BR2_PACKAGE_LIBGTK3_X11=y
+# --- Desktop: openbox, a terminal, a text file manager ---------------------
+# GTK3 is left out on purpose: in Buildroot 2024.02 it needs host-librsvg,
+# which needs a Rust host toolchain, and that adds hours to the build.
+# mc does the file management job in a terminal for now.
 BR2_PACKAGE_OPENBOX=y
 BR2_PACKAGE_XTERM=y
-BR2_PACKAGE_PCMANFM=y
+BR2_PACKAGE_MC=y
 BR2_PACKAGE_FONTCONFIG=y
 BR2_PACKAGE_DEJAVU=y
 BR2_PACKAGE_LIBERATION=y
-BR2_PACKAGE_HICOLOR_ICON_THEME=y
 BR2_PACKAGE_XKEYBOARD_CONFIG=y
 
 # --- Development environment -----------------------------------------------
+# Keep every programming tool: gcc, g++, make, git, python, binutils, editors.
 BR2_PACKAGE_PYTHON3=y
 BR2_PACKAGE_PYTHON_PIP=y
 BR2_PACKAGE_PYTHON_REQUESTS=y
 BR2_PACKAGE_GIT=y
 BR2_PACKAGE_MAKE=y
-BR2_PACKAGE_GCC=y
+BR2_PACKAGE_GCC_FINAL=y
 BR2_PACKAGE_BINUTILS=y
 BR2_PACKAGE_PKGCONF=y
 BR2_PACKAGE_NANO=y
@@ -84,13 +92,14 @@ BR2_PACKAGE_FILE=y
 BR2_PACKAGE_ALSA_LIB=y
 BR2_PACKAGE_ALSA_UTILS=y
 BR2_PACKAGE_PULSEAUDIO=y
-BR2_PACKAGE_NETWORKMANAGER=y
+BR2_PACKAGE_NETWORK_MANAGER=y
 BR2_PACKAGE_WPA_SUPPLICANT=y
 BR2_PACKAGE_WPA_SUPPLICANT_NL80211=y
 BR2_PACKAGE_BLUEZ5_UTILS=y
 BR2_PACKAGE_IPROUTE2=y
 BR2_PACKAGE_ETHTOOL=y
-BR2_PACKAGE_CURL=y
+BR2_PACKAGE_LIBCURL=y
+BR2_PACKAGE_LIBCURL_CURL=y
 BR2_PACKAGE_HTOP=y
 BR2_PACKAGE_LM_SENSORS=y
 

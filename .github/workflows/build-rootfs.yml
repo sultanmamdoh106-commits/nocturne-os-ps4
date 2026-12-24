@@ -1,0 +1,63 @@
+name: Build root filesystem
+
+# Builds the Nocturne OS root filesystem with Buildroot on a GitHub runner.
+# Long job: several hours. Start it from the Actions tab (Run workflow).
+# Result: artifact "nocturne-rootfs" with distro.tar.xz, and rootfs.ext4 when
+# it fits the artifact limit.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  rootfs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+                      /usr/local/share/boost "$AGENT_TOOLSDIRECTORY" || true
+          df -h /
+
+      - name: Install Buildroot prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential git bc flex bison libssl-dev libelf-dev \
+            rsync cpio unzip wget file patch python3 perl sed tar gzip bzip2 xz-utils
+          df -h /
+
+      - name: Verify project
+        run: make validate
+
+      - name: Build root filesystem
+        run: JOBS="$(nproc)" make rootfs
+
+      - name: Write boot files
+        run: |
+          make initramfs
+          make bootfiles || echo "boot files need bzImage; skipping"
+
+      - name: Upload archive (small, always)
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nocturne-rootfs
+          path: |
+            dist/rootfs/distro.tar.xz
+            dist/rootfs/SHA256SUMS
+            dist/rootfs/unknown-buildroot-symbols.txt
+            dist/initramfs.cpio.gz
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Upload ext4 image (may exceed artifact limit)
+        if: success()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: nocturne-rootfs-ext4
+          path: dist/rootfs/rootfs.ext4
+          retention-days: 14

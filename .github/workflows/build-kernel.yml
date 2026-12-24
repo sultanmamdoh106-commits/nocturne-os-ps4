@@ -1,0 +1,63 @@
+name: Build kernel
+
+# Builds the Nocturne OS PS4 kernel on a GitHub-hosted Linux runner.
+# Result: artifact "nocturne-kernel" with dist/bzImage.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "config/kernel/**"
+      - "config/nocturne.conf"
+      - "kernel/**"
+      - ".github/workflows/build-kernel.yml"
+
+jobs:
+  kernel:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+                      /usr/local/share/boost "$AGENT_TOOLSDIRECTORY" || true
+          df -h /
+
+      - name: Install build prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential bc flex bison libssl-dev libelf-dev libncurses-dev \
+            rsync cpio python3 git file
+
+      - name: Verify project
+        run: make validate
+
+      - name: Build kernel
+        run: JOBS="$(nproc)" make kernel
+
+      - name: Report rejected config symbols
+        if: always()
+        run: |
+          if [ -f dist/kernel-rejected-symbols.txt ]; then
+            echo "Symbols rejected by the kernel tree:"; cat dist/kernel-rejected-symbols.txt
+          else
+            echo "No rejected symbols recorded."
+          fi
+          cat dist/kernel-build-info.txt 2>/dev/null || true
+
+      - name: Upload kernel
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nocturne-kernel
+          path: |
+            dist/bzImage
+            dist/kernel-build-info.txt
+            dist/kernel-rejected-symbols.txt
+            dist/initramfs.cpio.gz
+            dist/VALIDATION.txt
+          if-no-files-found: error
+          retention-days: 30

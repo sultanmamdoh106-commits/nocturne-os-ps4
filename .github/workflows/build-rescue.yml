@@ -37,22 +37,21 @@ jobs:
           cp dist/initramfs.cpio.gz dist/rescue/
           cp config/boot/vram.txt dist/rescue/
           cp config/boot/bootargs.txt dist/rescue/bootargs-full.txt
-          { cat config/boot/bootargs.txt; echo ' nocturne.rescue=1'; } \
-            | tr -s ' ' > dist/rescue/bootargs.txt
-          cat > dist/rescue/README.txt <<'EOF'
-Nocturne OS — rescue boot files (no desk, shell only)
-
-Copy to the USB drive (FAT32) or to /data/linux/boot/ on the console:
-  bzImage              from the "nocturne-kernel" artifact
-  initramfs.cpio.gz    from this artifact (contains BusyBox)
-  bootargs.txt         from this artifact (has nocturne.rescue=1)
-  vram.txt             from this artifact
-
-Then start the Linux loader payload. You get a Linux shell on the TV.
-Useful commands: cat /proc/cmdline, ls /dev/sd*, mount, dmesg,
-blkid, poweroff -f
-EOF
-          cd dist/rescue && sha256sum initramfs.cpio.gz bootargs.txt vram.txt > SHA256SUMS
+          { cat config/boot/bootargs.txt; echo ' nocturne.rescue=1'; } | tr -s ' ' > dist/rescue/bootargs.txt
+          {
+            echo 'Nocturne OS - rescue boot files (shell only, no desktop)'
+            echo ''
+            echo 'Copy to the USB drive (FAT32) or to /data/linux/boot/ on the console:'
+            echo '  bzImage            from the nocturne-kernel artifact'
+            echo '  initramfs.cpio.gz  from this artifact (contains BusyBox)'
+            echo '  bootargs.txt       from this artifact (has nocturne.rescue=1)'
+            echo '  vram.txt           from this artifact'
+            echo ''
+            echo 'Then start the Linux loader payload. You get a Linux shell on the TV.'
+            echo 'Useful: cat /proc/cmdline, ls /dev/sd*, blkid, dmesg, poweroff -f'
+          } > dist/rescue/README.txt
+          cd dist/rescue
+          sha256sum initramfs.cpio.gz bootargs.txt vram.txt > SHA256SUMS
           cat SHA256SUMS
 
       - name: Upload rescue files

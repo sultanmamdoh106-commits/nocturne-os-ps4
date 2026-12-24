@@ -127,6 +127,14 @@ if ! $SUDO chroot "$R" /bin/sh -c 'command -v startx && command -v gcc && comman
 fi
 
 say "creating the ext4 image"
+# mkfs.ext4 -d copies the directory tree as it is. The bind mounts of /proc,
+# /sys and /dev must be gone first: they hold links like /proc/auxv that
+# cannot be copied and make mkfs stop.
+cleanup
+trap - EXIT
+$SUDO mkdir -p "$R/proc" "$R/sys" "$R/dev" "$R/tmp" "$R/run"
+$SUDO rm -rf "$R/proc"/* "$R/sys"/* "$R/dev"/* "$R/tmp"/* "$R/run"/* 2>/dev/null || true
+$SUDO chmod 1777 "$R/tmp"
 $SUDO rm -f "$OUT/rootfs.ext4"
 truncate -s "$IMAGE_SIZE" "$OUT/rootfs.ext4"
 $SUDO mkfs.ext4 -F -q -L nocturne-root -d "$R" "$OUT/rootfs.ext4" 2>>"$LOG"

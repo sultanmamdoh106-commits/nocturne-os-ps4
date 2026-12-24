@@ -1,0 +1,48 @@
+name: Build Alpine root filesystem
+
+# Builds a root filesystem from prebuilt Alpine x86_64 packages.
+# This is the fast path: minutes instead of the hours the Buildroot job needs.
+# Result: artifact "nocturne-alpine-rootfs" with rootfs.ext4.gz (label
+# nocturne-root), SHA256SUMS and build.log.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  alpine:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+                      /usr/local/share/boost "$AGENT_TOOLSDIRECTORY" || true
+          df -h /
+
+      - name: Install image tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends e2fsprogs gzip curl
+          df -h /
+
+      - name: Build Alpine root filesystem
+        run: sudo -E bash rootfs/build-alpine.sh
+
+      - name: Show results
+        if: always()
+        run: ls -l dist/alpine && tail -20 dist/alpine/build.log || true
+
+      - name: Upload image
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nocturne-alpine-rootfs
+          path: |
+            dist/alpine/rootfs.ext4.gz
+            dist/alpine/SHA256SUMS
+            dist/alpine/build.log
+            dist/alpine/missing-packages.txt
+          if-no-files-found: warn
+          retention-days: 30

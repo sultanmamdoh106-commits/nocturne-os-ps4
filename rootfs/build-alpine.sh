@@ -35,6 +35,7 @@ SUDO=""
 PACKAGES=(
     alpine-base bash bash-completion coreutils util-linux
     e2fsprogs e2fsprogs-extra dosfstools exfatprogs ntfs-3g
+    busybox-static
     gcc g++ make binutils musl-dev linux-headers git python3 py3-pip
     nano vim mc htop file tar xz curl wget less rsync
     pciutils usbutils kmod procps
@@ -125,6 +126,13 @@ $SUDO chroot "$R" /bin/sh -c "echo 'root:$ROOT_PASSWORD' | chpasswd" >>"$LOG" 2>
 if ! $SUDO chroot "$R" /bin/sh -c 'command -v startx && command -v gcc && command -v git' >>"$LOG" 2>&1; then
     say "WARNING: startx, gcc or git is missing; the image will still be made"
 fi
+
+say "making /sbin/init a static binary"
+# /sbin/init is normally a symlink to the dynamic busybox. On the PS4 the
+# first exec of that link can fail with ENOENT, so ship a real static copy.
+$SUDO rm -f "$R/sbin/init"
+$SUDO cp "$R/bin/busybox.static" "$R/sbin/init"
+$SUDO chmod 755 "$R/sbin/init"
 
 say "creating the ext4 image"
 # mkfs.ext4 -d copies the directory tree as it is. The bind mounts of /proc,

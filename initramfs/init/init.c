@@ -403,7 +403,8 @@ static void jump_root(const char *init)
     if (chroot(".") != 0)
         fail("chroot failed: %s", strerror(errno));
     msg("Handing over to %s\n", init);
-    execl(init, init, NULL);
+    /* argv[0] must be "init" so a busybox binary runs its init applet. */
+    execl(init, "init", (char *)NULL);
     fail("exec %s failed: %s", init, strerror(errno));
 }
 

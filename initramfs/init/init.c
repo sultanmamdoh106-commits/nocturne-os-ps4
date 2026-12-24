@@ -14,9 +14,12 @@
  * Build: gcc -static -O2 -Wall -Wextra -o init init.c
  */
 #define _GNU_SOURCE
+#include <ctype.h>
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <linux/loop.h>
+#include <sys/ioctl.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -162,6 +165,114 @@ static int mount_ok(const char *source, const char *target, const char *fstype, 
     if (g_debug)
         msg("mount %s on %s failed: %s\n", source, target, strerror(errno));
     return -1;
+}
+
+/* Keep the backing file open for as long as the loop device is in use. */
+static int g_image_fd = -1;
+
+/* Attach an image file to the first free /dev/loopN. Returns 0 on success. */
+static int attach_loop(const char *file, char *out, size_t outlen)
+{
+    int i;
+
+    g_image_fd = open(file, O_RDWR | O_CLOEXEC);
+    if (g_image_fd < 0)
+        g_image_fd = open(file, O_RDONLY | O_CLOEXEC);
+    if (g_image_fd < 0) {
+        msg("cannot open image %s: %s\n", file, strerror(errno));
+        return -1;
+    }
+    for (i = 0; i < 8; i++) {
+        char path[40];
+        int fd;
+
+        snprintf(path, sizeof(path), "/dev/loop%d", i);
+        fd = open(path, O_RDWR | O_CLOEXEC);
+        if (fd < 0)
+            continue;
+        if (ioctl(fd, LOOP_SET_FD, g_image_fd) == 0) {
+            struct loop_info64 info;
+            size_t nlen = strlen(file);
+            memset(&info, 0, sizeof(info));
+            if (nlen >= LO_NAME_SIZE)
+                nlen = LO_NAME_SIZE - 1;
+            memcpy(info.lo_file_name, file, nlen);
+            if (ioctl(fd, LOOP_SET_STATUS64, &info) != 0 && g_debug)
+                msg("LOOP_SET_STATUS64 on %s failed: %s\n", path, strerror(errno));
+            close(fd);
+            snprintf(out, outlen, "%s", path);
+            msg("image %s attached to %s\n", file, path);
+            return 0;
+        }
+        close(fd);
+    }
+    close(g_image_fd);
+    g_image_fd = -1;
+    return -1;
+}
+
+/* Look for a root filesystem image file on a USB drive.
+ *
+ * A phone cannot make an ext4 partition, but it can put one 4 GiB file on an
+ * exFAT drive. This makes that image bootable without a PC: the initramfs
+ * mounts the USB partition, finds the image and attaches it to a loop device. */
+static char *find_image_root(void)
+{
+    static char loopdev[40];
+    static const char *names[] = { "nocturne-root.ext4", "rootfs.ext4", "nocturne-root.img" };
+    static const char *fstypes[] = { "exfat", "vfat", "ntfs3" };
+    static const char *prefixes[] = { "sd", "mmcblk", "nvme", "vd" };
+    DIR *dir = opendir("/dev");
+    struct dirent *ent;
+    size_t i, j;
+
+    if (!dir)
+        return NULL;
+    mkdir("/media", 0755);
+    while ((ent = readdir(dir)) != NULL) {
+        char dev[280], mnt[300];
+        size_t len = strlen(ent->d_name);
+        int match = 0, mounted = 0;
+
+        for (i = 0; i < sizeof(prefixes) / sizeof(prefixes[0]); i++) {
+            if (strncmp(ent->d_name, prefixes[i], strlen(prefixes[i])) == 0) {
+                match = 1;
+                break;
+            }
+        }
+        /* Only partitions: the last character is a digit. */
+        if (!match || len == 0 || !isdigit((unsigned char)ent->d_name[len - 1]))
+            continue;
+        snprintf(dev, sizeof(dev), "/dev/%s", ent->d_name);
+        snprintf(mnt, sizeof(mnt), "/media/%s", ent->d_name);
+        mkdir(mnt, 0755);
+        for (i = 0; i < sizeof(fstypes) / sizeof(fstypes[0]) && !mounted; i++) {
+            if (mount(dev, mnt, fstypes[i], MS_RDONLY, NULL) == 0) {
+                msg("USB partition %s mounted read-only (%s)\n", dev, fstypes[i]);
+                mounted = 1;
+            }
+        }
+        if (!mounted)
+            continue;
+        for (j = 0; j < sizeof(names) / sizeof(names[0]); j++) {
+            char path[400];
+            int k;
+            for (k = 0; k < 2; k++) {
+                if (k == 0)
+                    snprintf(path, sizeof(path), "%s/%s", mnt, names[j]);
+                else
+                    snprintf(path, sizeof(path), "%s/linux/%s", mnt, names[j]);
+                if (access(path, R_OK) == 0 && attach_loop(path, loopdev, sizeof(loopdev)) == 0) {
+                    closedir(dir);
+                    return loopdev;
+                }
+            }
+        }
+        msg("no root image on %s\n", dev);
+        umount(mnt);
+    }
+    closedir(dir);
+    return NULL;
 }
 
 static char *find_root_by_label(const char *want)
@@ -311,13 +422,19 @@ int main(void)
         msg("looking for filesystem label '%s'\n", root_spec + 6);
         source = find_root_by_label(root_spec + 6);
         if (!source) {
+            msg("no partition carries that label; looking for an image file\n");
+            source = find_image_root();
+        }
+        if (!source) {
             if (rescue && access("/bin/sh", X_OK) == 0) {
                 msg("no filesystem labelled '%s'; starting the rescue shell\n", root_spec + 6);
                 rescue_shell();
             }
-            fail("no ext4 filesystem with label '%s' found.\n"
-                 "Check that the USB drive is connected and that the partition is formatted "
-                 "with that label (docs/05-RECOVERY.md).", root_spec + 6);
+            fail("no ext4 filesystem with label '%s' found, and no image file "
+                 "(nocturne-root.ext4) on a USB drive.\n"
+                 "Check that the USB drive is connected and holds either a partition "
+                 "with that label or the image file at its root (docs/05-RECOVERY.md).",
+                 root_spec + 6);
         }
     } else if (strncmp(root_spec, "/dev/", 5) == 0) {
         source = root_spec;

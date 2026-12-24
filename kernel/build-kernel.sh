@@ -69,9 +69,17 @@ cp "$SRC/config" "$SRC/.config"
 
 # Safe extras. Each symbol is enabled only if the tree knows it; unknown names
 # are skipped by scripts/config without stopping the build.
-echo "--- Nocturne extras"
+# The tree's config builds Wi-Fi/BT firmware into the kernel image
+# (CONFIG_EXTRA_FIRMWARE). That needs the vendor blobs at build time on the
+# build host. Nocturne loads firmware at run time from /lib/firmware instead,
+# which the initramfs and the root filesystem provide.
+echo "--- firmware: load at run time"
+"$SRC/scripts/config" --file "$SRC/.config" --disable CONFIG_EXTRA_FIRMWARE 2>/dev/null \
+    && echo "    built-in firmware disabled (runtime loading)" \
+    || echo "    note: could not disable CONFIG_EXTRA_FIRMWARE"
+
 for opt in CONFIG_ZRAM CONFIG_ZSWAP CONFIG_EXFAT_FS CONFIG_NTFS3_FS \
-           CONFIG_HID_SONY CONFIG_SONY_FF CONFIG_MWIFIEX CONFIG_MWIFIEX_PCI \
+           CONFIG_HID_SONY CONFIG_SONY_FF CONFIG_MWIFIEX CONFIG_MWIFIEX_SDIO \
            CONFIG_INPUT_UINPUT CONFIG_USER_NS CONFIG_OVERLAY_FS; do
     if "$SRC/scripts/config" --file "$SRC/.config" --enable "$opt" 2>/dev/null; then
         echo "    enabled: $opt"

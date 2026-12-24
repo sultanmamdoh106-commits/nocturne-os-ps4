@@ -16,6 +16,9 @@ validate:
 	@mkdir -p dist
 	@python3 tools/verify.py --report dist/VALIDATION.txt
 
+firmware:
+	@bash tools/fetch-firmware.sh
+
 initramfs:
 	@bash initramfs/build-initramfs.sh
 
@@ -34,4 +37,4 @@ dist: validate
 clean:
 	rm -rf build dist
 
-.PHONY: validate initramfs kernel rootfs bootfiles dist clean
+.PHONY: validate firmware initramfs kernel rootfs bootfiles dist clean

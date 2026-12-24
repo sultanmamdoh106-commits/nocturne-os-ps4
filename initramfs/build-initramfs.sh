@@ -49,6 +49,18 @@ else
     echo "      For a rescue shell rebuild with BUSYBOX=/path/to/static/busybox."
 fi
 
+# Firmware: the GPU needs its blobs before the root filesystem is mounted,
+# otherwise the console stays black. tools/fetch-firmware.sh fills build/firmware.
+FETCHED_FW="$ROOT/build/firmware"
+if [ -d "$FETCHED_FW" ] && [ -n "$(ls -A "$FETCHED_FW" 2>/dev/null)" ]; then
+    mkdir -p "$STAGE/lib/firmware"
+    cp -a "$FETCHED_FW/." "$STAGE/lib/firmware/"
+    echo "firmware included: $(find "$FETCHED_FW" -type f | wc -l) files"
+else
+    echo "NOTE: build/firmware is empty (run tools/fetch-firmware.sh)."
+    echo "      Without the GPU blobs the display may stay off until the root filesystem provides them."
+fi
+
 cat > "$STAGE/etc/nocturne-release" <<EOF
 NAME="$NOCTURNE_NAME"
 VERSION="$NOCTURNE_VERSION"

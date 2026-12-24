@@ -35,6 +35,8 @@
 #include <unistd.h>
 
 #define SYSROOT "/sysroot"
+#define ROOT_LOWER "/root-lower" /* read-only root, lower layer of the overlay */
+#define OVERLAY_DIR "/run/overlay"  /* tmpfs, writable upper layer */
 #define CMDLINE_MAX 2048
 #define EXT4_MAGIC 0xEF53
 
@@ -247,7 +249,12 @@ static char *find_image_root(void)
         snprintf(mnt, sizeof(mnt), "/media/%s", ent->d_name);
         mkdir(mnt, 0755);
         for (i = 0; i < sizeof(fstypes) / sizeof(fstypes[0]) && !mounted; i++) {
-            if (mount(dev, mnt, fstypes[i], MS_RDONLY, NULL) == 0) {
+            /* Read-write first: a loop image needs a writable backing file to be
+             * mounted read-write, and most systems want a writable root. */
+            if (mount(dev, mnt, fstypes[i], 0, NULL) == 0) {
+                msg("USB partition %s mounted read-write (%s)\n", dev, fstypes[i]);
+                mounted = 2;
+            } else if (mount(dev, mnt, fstypes[i], MS_RDONLY, NULL) == 0) {
                 msg("USB partition %s mounted read-only (%s)\n", dev, fstypes[i]);
                 mounted = 1;
             }
@@ -379,6 +386,31 @@ static void jump_root(const char *init)
     fail("exec %s failed: %s", init, strerror(errno));
 }
 
+/* A loop image on a read-only USB mount can only be attached read-only, and a
+ * read-only root stops most init systems. This mounts the image as the lower
+ * layer of an overlay whose upper layer is a tmpfs, so the root is writable
+ * while the image on the drive stays untouched. */
+static int mount_overlay_root(void)
+{
+    char opts[512];
+
+    mkdir(OVERLAY_DIR, 0755);
+    if (mount("tmpfs", OVERLAY_DIR, "tmpfs", 0, "mode=0755,size=1536M") != 0) {
+        msg("cannot mount the overlay tmpfs: %s\n", strerror(errno));
+        return -1;
+    }
+    mkdir(OVERLAY_DIR "/upper", 0755);
+    mkdir(OVERLAY_DIR "/work", 0755);
+    snprintf(opts, sizeof(opts), "lowerdir=%s,upperdir=%s/upper,workdir=%s/work",
+             ROOT_LOWER, OVERLAY_DIR, OVERLAY_DIR);
+    if (mount("overlay", SYSROOT, "overlay", 0, opts) != 0) {
+        msg("overlay mount failed: %s\n", strerror(errno));
+        return -1;
+    }
+    msg("root filesystem is writable through a tmpfs overlay\n");
+    return 0;
+}
+
 int main(void)
 {
     char root_spec[256] = "";
@@ -400,6 +432,7 @@ int main(void)
     mkdir("/sys", 0555);
     mkdir("/run", 0755);
     mkdir(SYSROOT, 0755);
+    mkdir(ROOT_LOWER, 0755);
     if (mount_ok("proc", "/proc", "proc", NULL) != 0)
         fail("cannot mount /proc");
     if (mount_ok("sysfs", "/sys", "sysfs", NULL) != 0)
@@ -442,9 +475,12 @@ int main(void)
         fail("unsupported root= value '%s' (use LABEL= or /dev/)", root_spec);
     }
 
-    if (mount_ok(source, SYSROOT, "ext4", "rw,noatime") != 0)
-        if (mount_ok(source, SYSROOT, "ext4", "ro,noatime") != 0)
+    if (mount_ok(source, SYSROOT, "ext4", "rw,noatime") != 0) {
+        if (mount_ok(source, ROOT_LOWER, "ext4", "ro,noatime") != 0)
             fail("cannot mount root filesystem %s", source);
+        if (mount_overlay_root() != 0)
+            fail("cannot make the read-only root filesystem writable");
+    }
 
     if (cmdline_get("init", init_path, sizeof(init_path)) == NULL)
         snprintf(init_path, sizeof(init_path), "/sbin/init");

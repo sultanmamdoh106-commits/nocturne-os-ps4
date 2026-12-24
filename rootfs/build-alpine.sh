@@ -1,0 +1,144 @@
+#!/usr/bin/env bash
+# Build a Nocturne OS root filesystem from prebuilt Alpine Linux packages.
+#
+# Why this exists: rootfs/build-rootfs.sh compiles the whole system with
+# Buildroot (gcc, mesa, LLVM) and takes hours. The PS4 is x86_64, and Alpine
+# publishes ready x86_64 packages, so this path finishes in minutes.
+#
+# Needs root: it installs packages in a chroot. Run it in GitHub Actions.
+#
+# Result (dist/alpine/):
+#   rootfs.ext4.gz   ext4 image, label nocturne-root, 3900 MiB uncompressed
+#   SHA256SUMS       hashes of the files above
+#   build.log        full log
+#   missing-packages.txt  packages this Alpine release does not offer (if any)
+#
+# What the image keeps: the programming tools (gcc, g++, make, binutils, git,
+# python3, mc, vim, nano), Xorg with the amdgpu driver, mesa, and XFCE.
+set -euo pipefail
+
+ALPINE_VER="${ALPINE_VER:-3.22.8}"
+ALPINE_BRANCH="${ALPINE_BRANCH:-v3.22}"
+IMAGE_SIZE="${IMAGE_SIZE:-3900M}"
+ROOT_PASSWORD="${ROOT_PASSWORD:-nocturne}"
+
+HERE="$(cd "$(dirname "$0")" && pwd)"
+PROJECT="$(cd "$HERE/.." && pwd)"
+OUT="$PROJECT/dist/alpine"
+R="$OUT/root"
+LOG="$OUT/build.log"
+MIRROR="https://dl-cdn.alpinelinux.org/alpine/$ALPINE_BRANCH"
+
+SUDO=""
+[ "$(id -u)" -ne 0 ] && SUDO="sudo"
+
+PACKAGES=(
+    alpine-base bash bash-completion coreutils util-linux
+    e2fsprogs e2fsprogs-extra dosfstools exfatprogs ntfs-3g
+    gcc g++ make binutils musl-dev linux-headers git python3 py3-pip
+    nano vim mc htop file tar xz curl wget less rsync
+    pciutils usbutils kmod procps
+    tzdata ca-certificates
+    mesa-dri-gallium mesa-egl mesa-gl mesa-utils
+    xorg-server xf86-input-evdev xf86-video-amdgpu xinit
+    xfce4 xfce4-terminal font-dejavu
+    alsa-utils
+    networkmanager dbus wpa_supplicant dhcpcd
+)
+
+say() { echo "== $*" | tee -a "$LOG"; }
+
+mkdir -p "$OUT" "$R"
+: > "$LOG"
+say "Alpine root filesystem for Nocturne OS"
+say "Alpine $ALPINE_VER, image $IMAGE_SIZE, output $OUT"
+
+if [ ! -f "$OUT/minirootfs.tar.gz" ]; then
+    say "downloading alpine-minirootfs-$ALPINE_VER-x86_64"
+    curl -fsSL -o "$OUT/minirootfs.tar.gz" \
+        "$MIRROR/releases/x86_64/alpine-minirootfs-$ALPINE_VER-x86_64.tar.gz"
+fi
+
+say "unpacking the base system"
+$SUDO rm -rf "$R"
+$SUDO mkdir -p "$R"
+$SUDO tar -xzf "$OUT/minirootfs.tar.gz" -C "$R" 2>>"$LOG"
+
+printf '%s\n' "$MIRROR/main" "$MIRROR/community" | $SUDO tee "$R/etc/apk/repositories" >/dev/null
+$SUDO cp /etc/resolv.conf "$R/etc/resolv.conf"
+
+say "entering the chroot"
+cleanup() {
+    $SUDO umount "$R/dev" 2>/dev/null || true
+    $SUDO umount "$R/proc" 2>/dev/null || true
+    $SUDO umount "$R/sys" 2>/dev/null || true
+}
+trap cleanup EXIT
+$SUDO mount --bind /dev "$R/dev"
+$SUDO mount -t proc proc "$R/proc"
+$SUDO mount -t sysfs sys "$R/sys"
+
+say "apk update"
+$SUDO chroot "$R" /sbin/apk update 2>&1 | tee -a "$LOG"
+
+say "apk add (one transaction, fast)"
+if ! $SUDO chroot "$R" /sbin/apk add --no-progress "${PACKAGES[@]}" 2>&1 | tee -a "$LOG"; then
+    say "the transaction failed; installing one package at a time and skipping the ones this release does not have"
+    : > "$OUT/missing-packages.txt"
+    for pkg in "${PACKAGES[@]}"; do
+        if ! $SUDO chroot "$R" /sbin/apk add --no-progress "$pkg" >>"$LOG" 2>&1; then
+            echo "$pkg" >> "$OUT/missing-packages.txt"
+        fi
+    done
+    say "packages not installed: $(wc -l < "$OUT/missing-packages.txt") (see missing-packages.txt)"
+fi
+
+say "configuring the image"
+$SUDO tee "$R/etc/hostname" >/dev/null <<<"nocturne"
+$SUDO tee "$R/etc/network/interfaces" >/dev/null <<'EOF'
+auto lo
+iface lo inet loopback
+
+# The PS4 Slim has an Ethernet port. DHCP is enough to get on the network.
+auto eth0
+iface eth0 inet dhcp
+EOF
+$SUDO mkdir -p "$R/etc/X11/xorg.conf.d"
+$SUDO tee "$R/etc/X11/xorg.conf.d/20-amdgpu.conf" >/dev/null <<'EOF'
+Section "Device"
+    Identifier "AMD"
+    Driver     "amdgpu"
+EndSection
+EOF
+$SUDO tee "$R/root/.xinitrc" >/dev/null <<'EOF'
+#!/bin/sh
+exec startxfce4
+EOF
+$SUDO chmod 755 "$R/root/.xinitrc"
+$SUDO tee "$R/etc/motd" >/dev/null <<'EOF'
+Nocturne OS — Alpine base
+Start the desktop with:  startx
+Login as root. The password was set by the build (default: nocturne).
+EOF
+$SUDO chroot "$R" /bin/sh -c "echo 'root:$ROOT_PASSWORD' | chpasswd" >>"$LOG" 2>&1 || true
+
+if ! $SUDO chroot "$R" /bin/sh -c 'command -v startx && command -v gcc && command -v git' >>"$LOG" 2>&1; then
+    say "WARNING: startx, gcc or git is missing; the image will still be made"
+fi
+
+say "creating the ext4 image"
+$SUDO rm -f "$OUT/rootfs.ext4"
+truncate -s "$IMAGE_SIZE" "$OUT/rootfs.ext4"
+$SUDO mkfs.ext4 -F -q -L nocturne-root -d "$R" "$OUT/rootfs.ext4" 2>>"$LOG"
+$SUDO dumpe2fs -h "$OUT/rootfs.ext4" 2>/dev/null | grep -i 'volume name' | tee -a "$LOG"
+
+say "verifying the filesystem"
+$SUDO e2fsck -fn "$OUT/rootfs.ext4" 2>&1 | tail -3 | tee -a "$LOG" || true
+
+say "compressing"
+gzip -6 -f "$OUT/rootfs.ext4"
+( cd "$OUT" && sha256sum rootfs.ext4.gz > SHA256SUMS )
+say "done"
+ls -l "$OUT" | tee -a "$LOG"
+echo "Copy rootfs.ext4.gz to the PS4 USB drive as nocturne-root.ext4 (docs/04-INSTALL-PS4.md)."
+echo "Nothing here was tested on a console."

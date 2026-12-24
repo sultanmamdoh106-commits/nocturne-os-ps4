@@ -2,8 +2,8 @@ name: Build root filesystem
 
 # Builds the Nocturne OS root filesystem with Buildroot on a GitHub runner.
 # Long job: several hours. Start it from the Actions tab (Run workflow).
-# Result: artifact "nocturne-rootfs" with distro.tar.xz, and rootfs.ext4 when
-# it fits the artifact limit.
+# Result: artifact "nocturne-rootfs" with distro.tar.xz, rootfs.ext4.gz and
+# the initramfs. The raw ext4 image is 4 GiB, so it is gzipped first.
 
 on:
   workflow_dispatch:
@@ -40,24 +40,20 @@ jobs:
           make initramfs
           make bootfiles || echo "boot files need bzImage; skipping"
 
-      - name: Upload archive (small, always)
+      - name: Show results
+        if: always()
+        run: ls -l dist/rootfs dist 2>/dev/null || true
+
+      - name: Upload archive and image
         if: success()
         uses: actions/upload-artifact@v4
         with:
           name: nocturne-rootfs
           path: |
+            dist/rootfs/rootfs.ext4.gz
             dist/rootfs/distro.tar.xz
             dist/rootfs/SHA256SUMS
-            dist/rootfs/unknown-buildroot-symbols.txt
+            dist/rootfs/build.log
             dist/initramfs.cpio.gz
           if-no-files-found: warn
           retention-days: 30
-
-      - name: Upload ext4 image (may exceed artifact limit)
-        if: success()
-        continue-on-error: true
-        uses: actions/upload-artifact@v4
-        with:
-          name: nocturne-rootfs-ext4
-          path: dist/rootfs/rootfs.ext4
-          retention-days: 14

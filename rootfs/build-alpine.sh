@@ -137,7 +137,7 @@ $SUDO rm -rf "$R/proc"/* "$R/sys"/* "$R/dev"/* "$R/tmp"/* "$R/run"/* 2>/dev/null
 $SUDO chmod 1777 "$R/tmp"
 $SUDO rm -f "$OUT/rootfs.ext4"
 truncate -s "$IMAGE_SIZE" "$OUT/rootfs.ext4"
-$SUDO mkfs.ext4 -F -q -L nocturne-root -d "$R" "$OUT/rootfs.ext4" 2>>"$LOG"
+$SUDO mkfs.ext4 -F -q -L nocturne-root -O ^metadata_csum,^metadata_csum_seed -d "$R" "$OUT/rootfs.ext4" 2>>"$LOG"
 $SUDO dumpe2fs -h "$OUT/rootfs.ext4" 2>/dev/null | grep -i 'volume name' | tee -a "$LOG"
 
 say "verifying the filesystem"

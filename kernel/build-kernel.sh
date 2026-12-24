@@ -28,9 +28,19 @@ echo "tree   : $KERNEL_REPO"
 echo "branch : $KERNEL_BRANCH"
 
 missing=()
-for tool in git make gcc ld python3 perl bison flex bc; do
+for tool in git make ld python3 perl bison flex bc; do
     command -v "$tool" >/dev/null || missing+=("$tool")
 done
+
+# Kernel 5.15 does not compile with the newest GCC: newer compilers treat a
+# use-after-free warning inside tools/objtool/libsubcmd as an error. Prefer
+# gcc-12 when it is installed; honour an explicit CC otherwise.
+CC_BIN="${CC:-}"
+if [ -z "$CC_BIN" ]; then
+    if command -v gcc-12 >/dev/null; then CC_BIN=gcc-12; else CC_BIN=gcc; fi
+fi
+command -v "$CC_BIN" >/dev/null || missing+=("$CC_BIN")
+echo "compiler: $CC_BIN ($("$CC_BIN" -dumpversion 2>/dev/null || echo unknown))"
 if ((${#missing[@]})); then
     echo "STOP: missing host build tools: ${missing[*]}" >&2
     echo "Install them (Debian/Ubuntu: build-essential bc flex bison libssl-dev libelf-dev)." >&2
@@ -63,11 +73,14 @@ echo "--- Nocturne extras"
 for opt in CONFIG_ZRAM CONFIG_ZSWAP CONFIG_EXFAT_FS CONFIG_NTFS3_FS \
            CONFIG_HID_SONY CONFIG_SONY_FF CONFIG_MWIFIEX CONFIG_MWIFIEX_PCI \
            CONFIG_INPUT_UINPUT CONFIG_USER_NS CONFIG_OVERLAY_FS; do
-    scripts/config --file "$SRC/.config" --enable "$opt" 2>/dev/null || \
+    if "$SRC/scripts/config" --file "$SRC/.config" --enable "$opt" 2>/dev/null; then
+        echo "    enabled: $opt"
+    else
         echo "    skipped (unknown to this tree): $opt"
+    fi
 done
 
-make -s -C "$SRC" olddefconfig
+make -s -C "$SRC" CC="$CC_BIN" HOSTCC="$CC_BIN" olddefconfig
 
 # Checklist: compare every enabled symbol of the Nocturne fragment with the
 # configuration the tree really produced.
@@ -96,8 +109,8 @@ fi
 grep -E '^CONFIG_(DRM_AMDGPU|DRM_AMDGPU_SI|ATA|SATA_AHCI|MT7668|USB_XHCI_HCD|HID_SONY|BLK_DEV_INITRD|EXTRA_FIRMWARE)=' \
     "$SRC/.config" | sort | tee "$OUT/kernel-key-options.txt" || true
 
-echo "--- compiling (-j$JOBS)"
-make -C "$SRC" -j"$JOBS" bzImage
+echo "--- compiling (-j$JOBS, CC=$CC_BIN)"
+make -C "$SRC" -j"$JOBS" CC="$CC_BIN" HOSTCC="$CC_BIN" bzImage
 
 if [ ! -s "$SRC/arch/x86/boot/bzImage" ]; then
     echo "ERROR: bzImage was not produced" >&2
@@ -109,9 +122,10 @@ cp "$SRC/arch/x86/boot/bzImage" "$OUT/bzImage"
     echo "tree        : $KERNEL_REPO"
     echo "branch      : $KERNEL_BRANCH"
     echo "commit      : $COMMIT"
-    echo "version     : $(make -s -C "$SRC" kernelversion)"
+    echo "version     : $(make -s -C "$SRC" CC="$CC_BIN" kernelversion)"
     echo "built       : $(date -u +%Y-%m-%dT%H:%M:%SZ)"
     echo "jobs        : $JOBS"
+    echo "compiler    : $CC_BIN $("$CC_BIN" -dumpversion 2>/dev/null)"
     echo "base config : the tree's own 'config' file + Nocturne extras"
     echo "bzImage     : $(sha256sum "$OUT/bzImage" | cut -d' ' -f1)"
 } | tee "$OUT/kernel-build-info.txt"

@@ -1,0 +1,64 @@
+name: Build rescue initramfs
+
+# Fast job (about two minutes). Builds a Nocturne initramfs with a BusyBox
+# rescue shell, so the console can boot our system without a root filesystem.
+# Combine the result with bzImage from the "Build kernel" artifact.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  rescue:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential python3 git file
+
+      - name: Fetch static BusyBox
+        run: |
+          mkdir -p build/tools
+          curl -fL -o build/tools/busybox \
+            https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox
+          chmod +x build/tools/busybox
+          file build/tools/busybox
+          ./build/tools/busybox | head -1
+
+      - name: Build initramfs with rescue shell
+        run: BUSYBOX="$PWD/build/tools/busybox" make initramfs
+
+      - name: Write rescue boot files
+        run: |
+          mkdir -p dist/rescue
+          cp dist/initramfs.cpio.gz dist/rescue/
+          cp config/boot/vram.txt dist/rescue/
+          cp config/boot/bootargs.txt dist/rescue/bootargs-full.txt
+          { cat config/boot/bootargs.txt; echo ' nocturne.rescue=1'; } \
+            | tr -s ' ' > dist/rescue/bootargs.txt
+          cat > dist/rescue/README.txt <<'EOF'
+Nocturne OS — rescue boot files (no desk, shell only)
+
+Copy to the USB drive (FAT32) or to /data/linux/boot/ on the console:
+  bzImage              from the "nocturne-kernel" artifact
+  initramfs.cpio.gz    from this artifact (contains BusyBox)
+  bootargs.txt         from this artifact (has nocturne.rescue=1)
+  vram.txt             from this artifact
+
+Then start the Linux loader payload. You get a Linux shell on the TV.
+Useful commands: cat /proc/cmdline, ls /dev/sd*, mount, dmesg,
+blkid, poweroff -f
+EOF
+          cd dist/rescue && sha256sum initramfs.cpio.gz bootargs.txt vram.txt > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Upload rescue files
+        uses: actions/upload-artifact@v4
+        with:
+          name: nocturne-rescue
+          path: dist/rescue/
+          if-no-files-found: error
+          retention-days: 30

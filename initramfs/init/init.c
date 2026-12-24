@@ -41,6 +41,7 @@
 #define EXT4_MAGIC 0xEF53
 
 static int g_debug = 0;
+static int g_logfd = -1;
 
 /* Write to the kernel log and to stdout. Errors are not fatal. */
 static void msg(const char *fmt, ...)
@@ -58,6 +59,10 @@ static void msg(const char *fmt, ...)
 
     fputs(buf, stdout);
     fflush(stdout);
+    if (g_logfd >= 0) {
+        if (write(g_logfd, buf, (size_t)len) < 0) { /* ignore */ }
+        fsync(g_logfd);
+    }
     fd = open("/dev/kmsg", O_WRONLY | O_CLOEXEC);
     if (fd >= 0) {
         char tagged[1100];
@@ -269,6 +274,13 @@ static char *find_image_root(void)
         }
         if (!mounted)
             continue;
+        if (g_logfd < 0) {
+            char logpath[400];
+            snprintf(logpath, sizeof(logpath), "%s/nocturne-boot.log", mnt);
+            g_logfd = open(logpath, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+            if (g_logfd >= 0)
+                msg("boot log written to %s\n", logpath);
+        }
         for (j = 0; j < sizeof(names) / sizeof(names[0]); j++) {
             char path[400];
             int k;
@@ -428,7 +440,7 @@ int main(void)
     int rescue;
 
     make_nodes();
-    msg("\n%s %s (%s) — initramfs\n", "Nocturne OS", "0.9.4", "Belize");
+    msg("\n%s %s (%s) — initramfs\n", "Nocturne OS", "0.9.5", "Belize");
 
     if (cmdline_get("nocturne.debug", buf, sizeof(buf)) && strcmp(buf, "1") == 0)
         g_debug = 1;

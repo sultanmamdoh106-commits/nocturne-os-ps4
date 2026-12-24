@@ -299,16 +299,26 @@ int main(void)
     apply_time();
     write_file("/proc/sys/kernel/hostname", "nocturne\n");
 
-    if (cmdline_get("root", root_spec, sizeof(root_spec)) == NULL)
+    if (cmdline_get("root", root_spec, sizeof(root_spec)) == NULL) {
+        if (rescue && access("/bin/sh", X_OK) == 0) {
+            msg("no root= on the command line; starting the rescue shell instead\n");
+            rescue_shell();
+        }
         fail("kernel command line has no root=. Expected root=LABEL=nocturne-root");
+    }
 
     if (strncmp(root_spec, "LABEL=", 6) == 0) {
         msg("looking for filesystem label '%s'\n", root_spec + 6);
         source = find_root_by_label(root_spec + 6);
-        if (!source)
+        if (!source) {
+            if (rescue && access("/bin/sh", X_OK) == 0) {
+                msg("no filesystem labelled '%s'; starting the rescue shell\n", root_spec + 6);
+                rescue_shell();
+            }
             fail("no ext4 filesystem with label '%s' found.\n"
                  "Check that the USB drive is connected and that the partition is formatted "
                  "with that label (docs/05-RECOVERY.md).", root_spec + 6);
+        }
     } else if (strncmp(root_spec, "/dev/", 5) == 0) {
         source = root_spec;
     } else {

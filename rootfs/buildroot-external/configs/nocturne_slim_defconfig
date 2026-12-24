@@ -60,7 +60,6 @@ BR2_PACKAGE_LIBGTK3_X11=y
 BR2_PACKAGE_OPENBOX=y
 BR2_PACKAGE_XTERM=y
 BR2_PACKAGE_PCMANFM=y
-BR2_PACKAGE_NETSURF=y
 BR2_PACKAGE_FONTCONFIG=y
 BR2_PACKAGE_DEJAVU=y
 BR2_PACKAGE_LIBERATION=y
@@ -95,12 +94,10 @@ BR2_PACKAGE_CURL=y
 BR2_PACKAGE_HTOP=y
 BR2_PACKAGE_LM_SENSORS=y
 
-# --- Media and emulation (ARM64 host libs are not required) ----------------
-BR2_PACKAGE_MPV=y
-BR2_PACKAGE_RETROARCH=y
-BR2_PACKAGE_LIBRETRO_SNES9X=y
-BR2_PACKAGE_LIBRETRO_GENESIS_PLUS_GX=y
-BR2_PACKAGE_LIBRETRO_NESTOPIA=y
+# --- Media and emulation -------------------------------------------------
+# Left out on purpose to shorten the build: RetroArch and its cores, mpv and
+# NetSurf are the heaviest optional packages. Programming tools (gcc, git,
+# make, python, binutils, editors) are kept in full and must never be removed.
 
 # --- Firmware: the MT7668 Wi-Fi/BT blob is NOT in this defconfig ------------
 # It comes from the PS4 kernel tree / linux-firmware and must be verified on

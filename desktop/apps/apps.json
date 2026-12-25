@@ -56,7 +56,7 @@
       "exec": "bin/nocturne-emulation",
       "icon": "applications-games",
       "categories": ["Games"],
-      "comment": "RetroArch with the installed cores."
+      "comment": "Game library: pick a system, then a game. RetroArch plays it."
     }
   ]
 }

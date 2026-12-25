@@ -201,6 +201,110 @@ def check_desktop():
             add("PASS", "desktop runtime", "PyGObject available")
 
 
+def check_games():
+    """The game table and the library code must agree with the desktop."""
+    path = os.path.join(ROOT, "desktop", "games", "systems.json")
+    try:
+        table = json.load(open(path))
+        systems = table["systems"]
+    except Exception as exc:  # noqa: BLE001 - report any table problem
+        add("FAIL", "game table", str(exc))
+        return
+
+    problems = []
+    ids = set()
+    for system in systems:
+        for key in ("id", "name", "roms", "package", "cores", "extensions"):
+            if not system.get(key):
+                problems.append("%s without %s" % (system.get("id", "?"), key))
+        if system.get("id") in ids:
+            problems.append("duplicate id %s" % system.get("id"))
+        ids.add(system.get("id"))
+        for core in system.get("cores", []):
+            if not core.endswith("_libretro.so"):
+                problems.append("%s: %s is not a libretro core file name" % (system["id"], core))
+        for ext in system.get("extensions", []):
+            if not ext.startswith("."):
+                problems.append("%s: extension %r has no dot" % (system["id"], ext))
+    if problems:
+        add("FAIL", "game table", "; ".join(problems))
+    else:
+        add("PASS", "game table", "%d systems, %d cores listed" % (
+            len(systems), len({c for s in systems for c in s["cores"]})))
+
+    launcher = os.path.join(ROOT, "desktop", "apps", "nocturne_games.py")
+    if not os.path.exists(launcher):
+        add("FAIL", "game library", "desktop/apps/nocturne_games.py missing")
+        return
+    proc = run([sys.executable, "nocturne_games.py", "--list"],
+               cwd=os.path.join(ROOT, "desktop", "apps"))
+    if proc.returncode != 0:
+        add("FAIL", "game library", "--list failed: %s" % proc.stderr.strip()[:300])
+    else:
+        add("PASS", "game library", "%d systems scanned without GTK" %
+            len(proc.stdout.strip().splitlines()))
+
+    wrapper = os.path.join(ROOT, "desktop", "bin", "nocturne-emulation")
+    if os.path.exists(wrapper) and os.access(wrapper, os.X_OK):
+        add("PASS", "game launcher wrapper", "desktop/bin/nocturne-emulation is executable")
+    else:
+        add("FAIL", "game launcher wrapper", "desktop/bin/nocturne-emulation missing or not executable")
+
+
+def check_windows():
+    """A window must be movable and closable on the console.
+
+    The usual cause of "the window does not move and does not close" is that no
+    window manager owns the display: without one, X11 draws no titlebar and no
+    close button. These checks keep the window manager, its packages and its
+    configuration in the image.
+    """
+    build = os.path.join(ROOT, "rootfs", "build-alpine.sh")
+    text = open(build).read() if os.path.exists(build) else ""
+    missing = [pkg for pkg in ("openbox", "gtk+3.0", "py3-gobject3")
+               if not re.search(r"(^|\s)%s(\s|$)" % re.escape(pkg), text, re.M)]
+    if missing:
+        add("FAIL", "window packages", "build-alpine.sh does not install: " + ", ".join(missing))
+    else:
+        add("PASS", "window packages", "openbox, GTK3 and PyGObject are in the Alpine image")
+
+    problems = []
+    if "/etc/xdg/openbox" not in text:
+        problems.append("desktop/openbox is not copied to /etc/xdg/openbox")
+    if "nocturne-wm-guard" not in text:
+        problems.append("no fallback window manager for a missing KWin")
+    if "/root/.config/kwinrc" not in text:
+        problems.append("kwinrc is not copied to /root/.config, where KWin reads it")
+    if problems:
+        add("FAIL", "window manager setup", "; ".join(problems))
+    else:
+        add("PASS", "window manager setup", "openbox fallback, config in place, KWin reads its file")
+
+    rc_path = os.path.join(ROOT, "desktop", "openbox", "rc.xml")
+    rc = open(rc_path).read() if os.path.exists(rc_path) else ""
+    problems = []
+    if re.search(r'<application class="\*">.*<maximized>yes</maximized>', rc, re.S):
+        problems.append("every window is forced maximised, so none can be dragged")
+    if '<decor>yes</decor>' not in rc:
+        problems.append("decorations are off: no titlebar and no close button")
+    if "name=\"Move\"" not in rc:
+        problems.append("no mouse drag to move a window")
+    if 'key="W-q"' not in rc:
+        problems.append("no Super+Q close shortcut")
+    if problems:
+        add("FAIL", "openbox window rules", "; ".join(problems))
+    else:
+        add("PASS", "openbox window rules", "titlebar, drag to move, Super+Q closes")
+
+    for app in ("nocturne_games.py", "nocturne_launcher.py"):
+        path = os.path.join(ROOT, "desktop", "apps", app)
+        source = open(path).read() if os.path.exists(path) else ""
+        if "Gtk.Button(label=\"Close\")" not in source:
+            add("FAIL", "close button", "%s has no visible Close button" % app)
+            return
+    add("PASS", "close button", "game library and launcher both show a Close button")
+
+
 def check_initramfs(conf):
     image = os.path.join(ROOT, "dist", "initramfs.cpio.gz")
     if not os.path.exists(image):
@@ -267,6 +371,8 @@ def main():
     check_bootargs(conf)
     check_kernel_fragment(conf)
     check_desktop()
+    check_games()
+    check_windows()
     check_initramfs(conf)
     check_host_tools()
 

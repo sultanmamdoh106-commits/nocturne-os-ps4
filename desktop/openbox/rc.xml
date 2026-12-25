@@ -24,13 +24,36 @@
   <keyboard>
     <keybind key="Super_L"><action name="ShowMenu"><menu>root-menu</menu></action></keybind>
     <keybind key="A-F4"><action name="Close"/></keybind>
+    <keybind key="W-F4"><action name="Close"/></keybind>
+    <keybind key="W-q"><action name="Close"/></keybind>
     <keybind key="A-Tab"><action name="NextWindow"><dialog>none</dialog></action></keybind>
   </keyboard>
   <mouse>
     <dragThreshold>8</dragThreshold>
     <doubleClickTime>400</doubleClickTime>
   </mouse>
+  <!-- Drag the titlebar to move a window, drag its border to resize it. Hold
+       Alt and drag anywhere to move a window, so a window with no titlebar can
+       still be moved. -->
+  <mousebindings>
+    <context name="Titlebar">
+      <mousebind button="Left" action="Press"><action name="Activate"/></mousebind>
+      <mousebind button="Left" action="Drag"><action name="Move"/></mousebind>
+      <mousebind button="Right" action="Press"><action name="Move"/></mousebind>
+      <mousebind button="Right" action="Drag"><action name="Move"/></mousebind>
+    </context>
+    <context name="Frame">
+      <mousebind button="Left" action="Press"><action name="Activate"/></mousebind>
+      <mousebind button="Right" action="Press"><action name="Activate"/></mousebind>
+      <mousebind button="Left" action="Drag"><action name="Move"/></mousebind>
+      <mousebind button="Right" action="Drag"><action name="Move"/></mousebind>
+      <mousebind button="A-Left" action="Drag"><action name="Move"/></mousebind>
+      <mousebind button="A-Right" action="Drag"><action name="Resize"/></mousebind>
+    </context>
+  </mousebindings>
   <applications>
-    <application class="*"><decor>yes</decor><maximized>yes</maximized></application>
+    <!-- Do not force every window to open maximised: a maximised window can
+         not be dragged, and that looked like "the window does not move". -->
+    <application class="*"><decor>yes</decor></application>
   </applications>
 </openbox_config>

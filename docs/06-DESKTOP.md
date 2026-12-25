@@ -24,13 +24,89 @@ Python code; `/etc/gtk-3.0/nocturne.css` is the theme, copied to the user's
 | Settings | `apps/nocturne_settings.py` | Display (`xrandr`), Audio (`amixer`, `aplay`), Network (`nmcli`, `/sys/class/net`), About |
 | System monitor | `apps/nocturne_sysmon.py` | CPU load graph, memory, thermal sensors, VRAM carve-out |
 | Shared helpers | `apps/nocturne_common.py` | theme loading, `/proc` and `/sys` reads, command runner |
+| Games | `apps/nocturne_games.py`, `games/systems.json` | game library: systems, installed cores, ROM scan, start a game |
 | Registry | `apps/apps.json` | the one list the panel and the launcher both read |
 | Theme | `theme/nocturne.css` | dark and light palettes, 15 pt base font, 10-foot contrast |
-| Window manager | `openbox/rc.xml`, `openbox/menu.xml` | 2 desktops, `Super` menu, maximised windows, 64 px bottom margin for the panel |
+| Window manager | `openbox/rc.xml`, `openbox/menu.xml` | 2 desktops, `Super` menu, drag the titlebar to move, titlebar buttons or `Super+Q` to close, 64 px bottom margin for the panel |
 
 Applications from the root filesystem: pcmanfm (files), xterm (terminal),
 nano (editor), mpv (media, `--hwdec=auto`), NetSurf (browser), RetroArch
 (emulation).
+
+## Games
+
+The tile **Games and Emulation** opens the Nocturne game library
+(`nocturne-emulation`). It is a front end for RetroArch, not a second emulator.
+
+* Left column: one row per system, with the number of games found. A system
+  whose emulator core is not installed shows "core not installed" and the
+  package name to add.
+* Right column: the games of the chosen system. **Enter** starts the game with
+  RetroArch fullscreen. When the game exits, the library comes back.
+* **F5** scans the folders again, **Tab** changes column, **Esc** closes.
+  There is no arrow-key requirement: `n` and `p` also move the selection.
+
+ROM folders, one per system, from the table in `desktop/games/systems.json`:
+
+```
+/opt/nocturne/roms/nes/            *.nes .fds .unf .unif
+/opt/nocturne/roms/snes/           *.sfc .smc .fig .swc
+/opt/nocturne/roms/gb/             *.gb .gbc
+/opt/nocturne/roms/gba/            *.gba
+/opt/nocturne/roms/n64/            *.z64 .n64 .v64
+/opt/nocturne/roms/nds/            *.nds
+/opt/nocturne/roms/ps1/            *.cue .chd .pbp .m3u .iso
+/opt/nocturne/roms/atari2600/      *.a26
+/opt/nocturne/roms/atari7800/      *.a78
+/opt/nocturne/roms/lynx/           *.lnx
+/opt/nocturne/roms/ngp/            *.ngp .ngc
+/opt/nocturne/roms/wonderswan/     *.ws .wsc
+/opt/nocturne/roms/virtualboy/     *.vb
+/opt/nocturne/roms/vectrex/        *.vec
+```
+
+## Moving and closing a window
+
+Every window needs a window manager to have a titlebar, to move and to close.
+On the Alpine image KWin does that job. If KWin does not start, the session runs
+`nocturne-wm-guard`: after 30 seconds with no KWin it starts **openbox** with
+the configuration in `/etc/xdg/openbox/rc.xml`. The window then has a titlebar
+with minimize, maximize and close on the right.
+
+* Move a window: drag its titlebar, or hold **Alt** and drag anywhere in it.
+* Close a window: click **X** on its titlebar, or press **Alt+F4** / **Super+Q**
+  (Super is the Windows key).
+* The game library and the launcher are full-screen on purpose and have no
+titlebar; both now show a **Close** button, and **Esc** or **Backspace** also
+closes them.
+
+If the mouse pointer moves but windows still do not move or close, run
+`pgrep -l kwin_x11 openbox` in a terminal. No line means no window manager is
+running; `nocturne-wm-guard` then starts openbox within 30 seconds.
+
+A USB drive also works: mount it and keep a `roms` folder on it with the same
+system folders. Every drive under `/media`, `/run/media` and `/mnt` is checked.
+Saves and save states go to `/opt/nocturne/saves`, screenshots to
+`/opt/nocturne/screenshots`, BIOS files to `/opt/nocturne/bios`.
+
+Installed cores (Alpine v3.21 community): NES (nestopia, fceumm, quicknes),
+SNES (beetle-bsnes), GB/GBC (gambatte, sameboy), GBA (mgba, vba-next), NDS
+(melonds, desmume), N64 (mupen64plus), PS1 (beetle-psx, beetle-psx-hw), Atari
+2600, Atari 7800, Lynx, Neo Geo Pocket, WonderSwan, Virtual Boy, Vectrex.
+
+**Mega Drive, Master System, Game Gear, arcade and Saturn are not in Alpine
+v3.21.** The library lists them as missing. Adding a core from Alpine `edge`
+on a v3.21 system can break it; that is why none is bundled.
+
+Text check without a desktop, useful over ssh:
+
+```
+nocturne-emulation --list          # per system: chosen core and game count
+```
+
+RetroArch reads a DualShock 4 directly, and the gamepad profiles from
+`retroarch-joypad-autoconfig` are installed, so the RetroArch menu itself needs
+no mouse or keyboard.
 
 ## Television rules used in the design
 

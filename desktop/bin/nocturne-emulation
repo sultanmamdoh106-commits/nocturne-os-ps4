@@ -1,2 +1,24 @@
 #!/bin/sh
-exec retroarch "$@"
+# nocturne-emulation — open the Nocturne game library, or start one game.
+#
+# No arguments: the library screen opens. It lists the ROM files it finds,
+# shows which emulator cores are installed, and starts a game with RetroArch.
+# One file argument: that game is started directly, so the file manager can
+# open a ROM with this wrapper.
+# No GTK or no Python: the plain RetroArch menu opens instead, so the button
+# never does nothing.
+APP=/opt/nocturne/apps/nocturne_games.py
+[ -f "$APP" ] || APP="$(cd "$(dirname "$0")/.." && pwd)/apps/nocturne_games.py"
+
+if [ "$#" -gt 0 ] && [ -f "$1" ]; then
+    if command -v python3 >/dev/null 2>&1; then
+        exec python3 "$APP" --play "$1"
+    fi
+    exec retroarch -f "$1"
+fi
+
+if command -v python3 >/dev/null 2>&1 && python3 -c 'import gi' >/dev/null 2>&1; then
+    exec python3 "$APP" "$@"
+fi
+
+exec retroarch --config /etc/nocturne/retroarch.cfg "$@"

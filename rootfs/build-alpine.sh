@@ -43,7 +43,10 @@ PACKAGES=(
     chrony musl-locales
     font-noto noto-fonts
     mesa-dri-gallium mesa-egl mesa-gl mesa-utils
-    xorg-server xf86-input-evdev xf86-input-libinput xinit
+    xorg-server xf86-input-evdev xf86-input-libinput xinit xrandr xprop
+    # openbox is the fallback window manager: if KWin is not running, windows
+    # still get a titlebar, so they can be moved and closed.
+    openbox gtk+3.0 py3-gobject3 adwaita-icon-theme
     eudev eudev-openrc udev-init-scripts udev-init-scripts-openrc hwids
     firefox
     plasma-desktop plasma-workspace plasma-workspace-x11 sddm
@@ -56,6 +59,15 @@ PACKAGES=(
     networkmanager dbus wpa_supplicant dhcpcd
     qt6-qttools openrc
     wine
+    # Games: RetroArch plus every emulator core Alpine v3.21 packages.
+    # The library screen (desktop/apps/nocturne_games.py) uses whatever is here.
+    retroarch retroarch-joypad-autoconfig libretro-core-info
+    libretro-nestopia libretro-fceumm libretro-quicknes
+    libretro-beetle-bsnes libretro-gambatte libretro-sameboy
+    libretro-mgba libretro-vba-next libretro-melonds libretro-desmume
+    libretro-mupen64plus libretro-beetle-psx libretro-beetle-psx-hw
+    libretro-stella2014 libretro-prosystem libretro-beetle-lynx
+    libretro-beetle-ngp libretro-beetle-wswan libretro-beetle-vb libretro-vecx
 )
 
 say() { echo "== $*" | tee -a "$LOG"; }
@@ -257,11 +269,34 @@ export KWIN_COMPOSE=X
 export LANG=ar_SA.UTF-8
 export LC_TIME=ar_SA.UTF-8
 /usr/local/bin/nocturne-apply &
+# If KWin does not come up, openbox takes over so windows keep a titlebar and
+# can be moved and closed.
+/usr/local/bin/nocturne-wm-guard &
 exec startplasma-x11
 EOF
+# Window manager guard: watches for KWin for 30 seconds, then starts openbox
+# with the Nocturne configuration when no window manager is running.
+$SUDO tee "$R/usr/local/bin/nocturne-wm-guard" >/dev/null <<'EOF'
+#!/bin/sh
+# nocturne-wm-guard — keep a window manager running on the X display.
+i=0
+while [ "$i" -lt 30 ]; do
+    i=$((i + 1))
+    if pgrep -x kwin_x11 >/dev/null 2>&1; then
+        exit 0
+    fi
+    sleep 1
+done
+pgrep -x openbox >/dev/null 2>&1 && exit 0
+if command -v xprop >/dev/null 2>&1; then
+    xprop -root _NET_SUPPORTING_WM_CHECK 2>/dev/null | grep -q window && exit 0
+fi
+exec openbox --config-file /etc/xdg/openbox/rc.xml
+EOF
+$SUDO chmod 755 "$R/usr/local/bin/nocturne-wm-guard"
 $SUDO chmod 755 "$R/root/.xinitrc"
 # Windows 11 look: colour scheme + panel layout shipped in configs/kde.
-$SUDO mkdir -p "$R/usr/share/color-schemes" "$R/etc/nocturne"
+$SUDO mkdir -p "$R/usr/share/color-schemes" "$R/etc/nocturne" "$R/root/.config"
 $SUDO cp "$PROJECT/configs/kde/NocturneWin11.colors" "$R/usr/share/color-schemes/" 2>/dev/null || true
 $SUDO cp "$PROJECT/configs/kde/nocturne-win11-layout.js" "$R/etc/nocturne/" 2>/dev/null || true
 # Less drawing work on the PS4 software renderer: no blur, no slide effects.
@@ -297,6 +332,9 @@ CommandAll3=ShowMenu
 FocusPolicy=ClickToFocus
 Placement=Smart
 EOF
+# KWin reads the user file first and the /etc/xdg file second. Ship both, so
+# the decoration and Alt+drag settings apply on the first login too.
+$SUDO cp "$R/etc/xdg/kwinrc" "$R/root/.config/kwinrc"
 # 12-hour clock, Riyadh time.
 $SUDO tee "$R/etc/xdg/plasma-localerc" >/dev/null <<'EOF'
 [Formats]
@@ -330,6 +368,46 @@ $SUDO mkdir -p "$R/usr/share/nocturne"
 $SUDO cp -r "$PROJECT/scripts" "$R/usr/share/nocturne/" 2>/dev/null || true
 $SUDO cp -r "$PROJECT/configs" "$R/usr/share/nocturne/" 2>/dev/null || true
 $SUDO chmod -R 755 "$R/usr/share/nocturne/scripts" 2>/dev/null || true
+# The desktop session: panel, launcher, settings, system monitor and the game
+# library. /opt/nocturne/bin holds the wrappers, apps/ the Python code.
+$SUDO mkdir -p "$R/opt/nocturne"
+$SUDO cp -a "$PROJECT/desktop/apps" "$PROJECT/desktop/theme" "$PROJECT/desktop/bin" \
+    "$PROJECT/desktop/games" "$PROJECT/desktop/openbox" "$R/opt/nocturne/"
+$SUDO cp -a "$PROJECT/desktop/session/.xinitrc" "$R/opt/nocturne/xinitrc"
+# openbox reads its configuration from /etc/xdg/openbox. Without this copy the
+# settings in desktop/openbox never reach the console.
+$SUDO mkdir -p "$R/etc/xdg/openbox"
+$SUDO cp -a "$PROJECT/desktop/openbox/rc.xml" "$PROJECT/desktop/openbox/menu.xml" \
+    "$R/etc/xdg/openbox/"
+$SUDO chmod +x "$R"/opt/nocturne/bin/* "$R"/opt/nocturne/apps/*.py
+for entry in "$R"/opt/nocturne/bin/*; do
+    $SUDO ln -sf "/opt/nocturne/bin/$(basename "$entry")" "$R/usr/bin/$(basename "$entry")"
+done
+# Game folders on the system disk, plus the place for BIOS files and saves.
+for sysdir in nes snes gb gba n64 nds ps1 atari2600 atari7800 lynx ngp wonderswan virtualboy vectrex; do
+    $SUDO mkdir -p "$R/opt/nocturne/roms/$sysdir"
+done
+$SUDO mkdir -p "$R/opt/nocturne/saves" "$R/opt/nocturne/bios" "$R/opt/nocturne/screenshots"
+# RetroArch settings: software GL, built-in menu (no asset download needed),
+# fullscreen, and never rewrite this file on exit.
+$SUDO tee "$R/etc/nocturne/retroarch.cfg" >/dev/null <<'EOF'
+video_driver = "gl"
+menu_driver = "rgui"
+audio_driver = "alsathread"
+input_joypad_driver = "udev"
+video_fullscreen = "true"
+video_threaded = "true"
+video_vsync = "true"
+config_save_on_exit = "false"
+libretro_directory = "/usr/lib/libretro"
+libretro_info_path = "/usr/share/libretro/info"
+joypad_autoconfig_dir = "/usr/share/libretro/autoconfig"
+savefile_directory = "/opt/nocturne/saves"
+savestate_directory = "/opt/nocturne/saves"
+screenshot_directory = "/opt/nocturne/screenshots"
+system_directory = "/opt/nocturne/bios"
+assets_directory = ""
+EOF
 $SUDO ln -sf /usr/share/nocturne/scripts/exe/nocturne-run-exe.sh "$R/usr/local/bin/nocturne-run-exe"
 $SUDO ln -sf /usr/share/nocturne/scripts/exe/nocturne-exe-doctor.sh "$R/usr/local/bin/nocturne-exe-doctor"
 $SUDO ln -sf /usr/share/nocturne/scripts/exe/nocturne-wine-fix.sh "$R/usr/local/bin/nocturne-wine-fix"
@@ -360,6 +438,34 @@ MimeType=application/x-ms-dos-executable;application/x-msdownload;
 Icon=wine
 Categories=System;
 EOF
+# Menu entries for the Nocturne applications, built from the app registry, so
+# the game library and the other apps start from the Plasma menu too.
+if command -v python3 >/dev/null 2>&1; then
+    DESKTOPS=$(mktemp -d)
+    python3 - "$PROJECT/desktop/apps/apps.json" "$DESKTOPS" <<'PY'
+import json
+import os
+import sys
+
+apps = json.load(open(sys.argv[1]))["apps"]
+for app in apps:
+    command = os.path.basename(app["exec"])
+    lines = [
+        "[Desktop Entry]",
+        "Type=Application",
+        "Name=%s" % app["name"],
+        "Comment=%s" % app.get("comment", ""),
+        "Exec=%s" % command,
+        "Icon=%s" % app.get("icon", "application-x-executable"),
+        "Categories=%s;Nocturne;" % ";".join(app.get("categories", [])),
+        "Terminal=false",
+    ]
+    with open(os.path.join(sys.argv[2], "%s.desktop" % command), "w") as fh:
+        fh.write("\n".join(lines) + "\n")
+PY
+    $SUDO cp "$DESKTOPS"/*.desktop "$R/usr/share/applications/"
+    rm -rf "$DESKTOPS"
+fi
 $SUDO tee "$R/etc/motd" >/dev/null <<'EOF'
 Nocturne OS — Alpine base
 Start the desktop with:  startx
@@ -383,7 +489,7 @@ addgroup root input 2>/dev/null || true
 addgroup root video 2>/dev/null || true
 ' >>"$LOG" 2>&1 || true
 
-for bin in startx gcc git python3 wine kwin_x11 konsole dolphin qdbus6 startplasma-x11; do
+for bin in startx gcc git python3 wine kwin_x11 konsole dolphin qdbus6 startplasma-x11 retroarch openbox; do
     if $SUDO chroot "$R" /bin/sh -c "command -v $bin" >>"$LOG" 2>&1; then
         say "ok: $bin"
     else

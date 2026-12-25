@@ -11,8 +11,10 @@
   would be a prop, not a component.
 * **No loader payload.** `ps4-linux-loader` is third-party, firmware-specific and
   must come from its own project.
-* **No emulator cores, browser binaries or firmware blobs.** They are Buildroot
-  packages, produced by `make rootfs`, not checked into the source tree.
+* **No emulator cores, browser binaries or firmware blobs in the source tree.**
+  The Alpine path (`rootfs/build-alpine.sh`) installs RetroArch and the cores
+  from the Alpine package repository; the Buildroot path produces them with
+  `make rootfs`. Nothing of that is checked in here.
 
 ## Not verified on hardware
 
@@ -30,6 +32,21 @@ Specifically unknown:
 4. Whether `xrandr --auto` selects a mode the television accepts.
 5. Whether the panel layout matches HDMI overscan on your TV.
 6. Whether the fan curve keeps the console quiet and cool under a compile load.
+
+## Game limits
+
+* **No Mega Drive, Master System, Game Gear, arcade or Saturn core.** Alpine
+  v3.21 does not package them (they exist in `libretro-genesis-plus-gx`,
+  `libretro-fbneo` and others on `edge`).
+* **PS1, N64 and NDS are heavy for this console.** They need OpenGL, and this
+  image asks Mesa for software GL (`LIBGL_ALWAYS_SOFTWARE=1`) because hardware
+  GL on the Liverpool GPU is not proven. Expect low frame rates until that is
+  settled.
+* **No BIOS files are shipped.** Some PS1 and Neo Geo Pocket games need one in
+  `/opt/nocturne/bios`. Copy your own dump there.
+* **No gamepad navigation in the Nocturne screens.** The library screen uses a
+  keyboard or a mouse; RetroArch itself reads the controller.
+* **No box art, no scraping, no netplay.** The library reads local files only.
 
 ## Design limits
 

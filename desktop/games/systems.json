@@ -1,0 +1,124 @@
+{
+  "schema": 1,
+  "description": "Nocturne Games: one table for the game library. 'cores' lists libretro core file names in order of preference; the first one that exists in /usr/lib/libretro is used. 'roms' is the folder name under the ROM root.",
+  "rom_root": "/opt/nocturne/roms",
+  "core_dir": "/usr/lib/libretro",
+  "systems": [
+    {
+      "id": "nes",
+      "name": "NES / Famicom",
+      "roms": "nes",
+      "package": "libretro-nestopia",
+      "cores": ["nestopia_libretro.so", "fceumm_libretro.so", "quicknes_libretro.so"],
+      "extensions": [".nes", ".fds", ".unf", ".unif"]
+    },
+    {
+      "id": "snes",
+      "name": "SNES / Super Famicom",
+      "roms": "snes",
+      "package": "libretro-beetle-bsnes",
+      "cores": ["mednafen_snes_libretro.so", "bsnes2014_accuracy_libretro.so"],
+      "extensions": [".sfc", ".smc", ".fig", ".swc"]
+    },
+    {
+      "id": "gb",
+      "name": "Game Boy / Color",
+      "roms": "gb",
+      "package": "libretro-gambatte",
+      "cores": ["gambatte_libretro.so", "sameboy_libretro.so"],
+      "extensions": [".gb", ".gbc"]
+    },
+    {
+      "id": "gba",
+      "name": "Game Boy Advance",
+      "roms": "gba",
+      "package": "libretro-mgba",
+      "cores": ["mgba_libretro.so", "vba_next_libretro.so"],
+      "extensions": [".gba"]
+    },
+    {
+      "id": "n64",
+      "name": "Nintendo 64",
+      "roms": "n64",
+      "package": "libretro-mupen64plus",
+      "cores": ["mupen64plus_next_libretro.so"],
+      "extensions": [".z64", ".n64", ".v64"]
+    },
+    {
+      "id": "nds",
+      "name": "Nintendo DS",
+      "roms": "nds",
+      "package": "libretro-melonds",
+      "cores": ["melonds_libretro.so", "desmume_libretro.so"],
+      "extensions": [".nds"]
+    },
+    {
+      "id": "ps1",
+      "name": "PlayStation 1",
+      "roms": "ps1",
+      "package": "libretro-beetle-psx-hw",
+      "cores": ["mednafen_psx_hw_libretro.so", "mednafen_psx_libretro.so"],
+      "extensions": [".cue", ".chd", ".pbp", ".m3u", ".iso"]
+    },
+    {
+      "id": "atari2600",
+      "name": "Atari 2600",
+      "roms": "atari2600",
+      "package": "libretro-stella2014",
+      "cores": ["stella2014_libretro.so"],
+      "extensions": [".a26"]
+    },
+    {
+      "id": "atari7800",
+      "name": "Atari 7800",
+      "roms": "atari7800",
+      "package": "libretro-prosystem",
+      "cores": ["prosystem_libretro.so"],
+      "extensions": [".a78"]
+    },
+    {
+      "id": "lynx",
+      "name": "Atari Lynx",
+      "roms": "lynx",
+      "package": "libretro-beetle-lynx",
+      "cores": ["mednafen_lynx_libretro.so", "handy_libretro.so"],
+      "extensions": [".lnx"]
+    },
+    {
+      "id": "ngp",
+      "name": "Neo Geo Pocket",
+      "roms": "ngp",
+      "package": "libretro-beetle-ngp",
+      "cores": ["mednafen_ngp_libretro.so"],
+      "extensions": [".ngp", ".ngc"]
+    },
+    {
+      "id": "wonderswan",
+      "name": "WonderSwan",
+      "roms": "wonderswan",
+      "package": "libretro-beetle-wswan",
+      "cores": ["mednafen_wswan_libretro.so"],
+      "extensions": [".ws", ".wsc"]
+    },
+    {
+      "id": "virtualboy",
+      "name": "Virtual Boy",
+      "roms": "virtualboy",
+      "package": "libretro-beetle-vb",
+      "cores": ["mednafen_vb_libretro.so"],
+      "extensions": [".vb"]
+    },
+    {
+      "id": "vectrex",
+      "name": "Vectrex",
+      "roms": "vectrex",
+      "package": "libretro-vecx",
+      "cores": ["vecx_libretro.so"],
+      "extensions": [".vec"]
+    }
+  ],
+  "missing_from_alpine_3_21": {
+    "comment": "These systems have working libretro cores upstream, but Alpine v3.21 does not package them. They appear in the library as not installed instead of failing at launch.",
+    "systems": ["Mega Drive / Genesis", "Master System", "Game Gear", "Arcade (FBNeo)", "Saturn", "Dreamcast"]
+  }
+}

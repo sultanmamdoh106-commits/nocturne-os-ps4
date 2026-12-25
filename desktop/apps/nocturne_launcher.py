@@ -56,9 +56,14 @@ class Launcher:
             grid.attach(tile, index % COLUMNS, index // COLUMNS, 1, 1)
             self.tiles.append(tile)
 
-        footer = Gtk.Label(label="%d applications" % len(self.tiles))
-        footer.set_xalign(1)
-        footer.get_style_context().add_class("dim")
+        footer = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        count = Gtk.Label(label="%d applications" % len(self.tiles))
+        count.set_xalign(0)
+        count.get_style_context().add_class("dim")
+        footer.pack_start(count, True, True, 0)
+        close = Gtk.Button(label="Close")
+        close.connect("clicked", lambda *_: Gtk.main_quit())
+        footer.pack_start(close, False, False, 0)
         outer.pack_start(footer, False, False, 0)
 
         self.window.show_all()
@@ -101,7 +106,7 @@ class Launcher:
         Gtk = self.Gtk
         from gi.repository import Gdk as GdkMod
         key = event.keyval
-        if key == GdkMod.KEY_Escape:
+        if key in (GdkMod.KEY_Escape, GdkMod.KEY_BackSpace):
             Gtk.main_quit()
             return True
         if key in (GdkMod.KEY_Return, GdkMod.KEY_KP_Enter, GdkMod.KEY_space):

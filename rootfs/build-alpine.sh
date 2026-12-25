@@ -55,7 +55,7 @@ PACKAGES=(
     alsa-utils
     networkmanager dbus wpa_supplicant dhcpcd
     qt6-qttools openrc
-    wine wine-mono wine-gecko winetricks
+    wine
     chromium
 )
 
@@ -302,9 +302,13 @@ addgroup root input 2>/dev/null || true
 addgroup root video 2>/dev/null || true
 ' >>"$LOG" 2>&1 || true
 
-if ! $SUDO chroot "$R" /bin/sh -c 'command -v startx && command -v gcc && command -v git' >>"$LOG" 2>&1; then
-    say "WARNING: startx, gcc or git is missing; the image will still be made"
-fi
+for bin in startx gcc git python3 wine chromium konsole dolphin qdbus6 startplasma-x11; do
+    if $SUDO chroot "$R" /bin/sh -c "command -v $bin" >>"$LOG" 2>&1; then
+        say "ok: $bin"
+    else
+        say "WARNING: $bin is missing from the image"
+    fi
+done
 
 say "making /sbin/init a static binary"
 # /sbin/init is normally a symlink to the dynamic busybox. On the PS4 the

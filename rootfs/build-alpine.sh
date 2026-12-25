@@ -108,6 +108,13 @@ fi
 
 say "configuring the image"
 $SUDO tee "$R/etc/hostname" >/dev/null <<<"nocturne"
+# Wine asks the resolver for its own host name at startup. Without this line it
+# prints "err:winediag:getaddrinfo Failed to resolve your host name IP" and can
+# stall. Keep the host name resolvable offline.
+$SUDO tee "$R/etc/hosts" >/dev/null <<'EOF'
+127.0.0.1 localhost localhost.localdomain nocturne
+::1 localhost nocturne
+EOF
 # Saudi time zone (UTC+3), 24h system clock; desktop shows 12h.
 $SUDO mkdir -p "$R/etc"
 $SUDO ln -sf /usr/share/zoneinfo/Asia/Riyadh "$R/etc/localtime"

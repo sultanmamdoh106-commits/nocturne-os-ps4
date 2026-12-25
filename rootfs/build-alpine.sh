@@ -37,7 +37,7 @@ PACKAGES=(
     e2fsprogs e2fsprogs-extra dosfstools exfatprogs ntfs-3g
     busybox-static
     gcc g++ make binutils musl-dev linux-headers git python3 py3-pip
-    nano vim mc htop file tar xz curl wget unzip less rsync jq
+    nano vim mc htop file tar xz curl wget unzip less rsync jq dialog
     pciutils usbutils kmod procps
     tzdata ca-certificates
     chrony musl-locales
@@ -231,10 +231,13 @@ sysctl -w vm.swappiness=10 >/dev/null 2>&1 || true
 sysctl -w vm.vfs_cache_pressure=50 >/dev/null 2>&1 || true
 # zram: compressed swap in RAM, so heavy apps do not touch the USB disk.
 if [ -e /sys/block/zram0/disksize ]; then
-  [ "$(cat /sys/block/zram0/disksize 2>/dev/null)" = "0" ] && {
+  # Size chosen by nocturne-setup; 1024 MiB until the user picks one.
+  ZRAM=$(cat /etc/nocturne/zram-mb 2>/dev/null || echo 1024)
+  [ "$ZRAM" = "0" ] && ZRAM=""
+  [ "$(cat /sys/block/zram0/disksize 2>/dev/null)" = "0" ] && [ -n "$ZRAM" ] && {
     modprobe zram 2>/dev/null || true
     echo lz4 > /sys/block/zram0/comp_algorithm 2>/dev/null || true
-    echo 1024M > /sys/block/zram0/disksize 2>/dev/null || true
+    echo "${ZRAM}M" > /sys/block/zram0/disksize 2>/dev/null || true
     mkswap /dev/zram0 >/dev/null 2>&1 && swapon -p 100 /dev/zram0 2>/dev/null || true
   }
 fi
@@ -308,6 +311,8 @@ Indexing-Enabled=false
 EOF
 # Wine keeps its C: drive here. Wine can not create this path itself when the
 # parent does not exist, so ship it ready.
+# Compressed swap size in MiB; nocturne-setup changes it.
+$SUDO printf '1024\n' > "$R/etc/nocturne/zram-mb"
 $SUDO mkdir -p "$R/opt/nocturne/prefixes/default"
 $SUDO chmod 755 "$R/opt/nocturne" "$R/opt/nocturne/prefixes"
 # Bundle helper scripts and configs into the image.
@@ -322,6 +327,16 @@ $SUDO ln -sf /usr/share/nocturne/scripts/workspaces/manage-workspaces.sh "$R/usr
 $SUDO ln -sf /usr/share/nocturne/scripts/browsers/install-browser.sh "$R/usr/local/bin/nocturne-browser"
 $SUDO ln -sf /usr/share/nocturne/scripts/system/nocturne-time.sh "$R/usr/local/bin/nocturne-time"
 $SUDO ln -sf /usr/share/nocturne/scripts/storage/nocturne-usb-space.sh "$R/usr/local/bin/nocturne-usb-space"
+$SUDO ln -sf /usr/share/nocturne/scripts/system/nocturne-setup.sh "$R/usr/local/bin/nocturne-setup"
+# First boot: ask about space, RAM and frames before the desktop starts.
+$SUDO tee "$R/etc/profile.d/nocturne-setup.sh" >/dev/null <<'EOF'
+if [ -z "${NOCTURNE_SETUP:-}" ] && [ -t 0 ] && [ "$(id -u)" = 0 ] \
+   && [ ! -f /etc/nocturne/setup-done ] && [ -x /usr/local/bin/nocturne-setup ]; then
+    NOCTURNE_SETUP=1 /usr/local/bin/nocturne-setup
+    clear
+fi
+EOF
+$SUDO chmod 644 "$R/etc/profile.d/nocturne-setup.sh"
 $SUDO ln -sf /usr/share/nocturne/scripts/performance/tune-ps4.sh "$R/usr/local/bin/nocturne-tune"
 # Wine entry in the app menu.
 $SUDO mkdir -p "$R/usr/share/applications"

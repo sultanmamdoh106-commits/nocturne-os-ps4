@@ -258,6 +258,10 @@ $SUDO tee "$R/etc/xdg/baloofilerc" >/dev/null <<'EOF'
 [Basic Settings]
 Indexing-Enabled=false
 EOF
+# Wine keeps its C: drive here. Wine can not create this path itself when the
+# parent does not exist, so ship it ready.
+$SUDO mkdir -p "$R/opt/nocturne/prefixes/default"
+$SUDO chmod 755 "$R/opt/nocturne" "$R/opt/nocturne/prefixes"
 # Bundle helper scripts and configs into the image.
 $SUDO mkdir -p "$R/usr/share/nocturne"
 $SUDO cp -r "$PROJECT/scripts" "$R/usr/share/nocturne/" 2>/dev/null || true

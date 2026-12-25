@@ -41,7 +41,8 @@ PACKAGES=(
     pciutils usbutils kmod procps
     tzdata ca-certificates
     mesa-dri-gallium mesa-egl mesa-gl mesa-utils
-    xorg-server xf86-input-evdev xf86-video-amdgpu xinit
+    xorg-server xf86-input-evdev xf86-input-libinput xf86-video-amdgpu xinit
+    eudev eudev-openrc udev-init-scripts udev-init-scripts-openrc hwids
     xfce4 xfce4-terminal font-dejavu
     alsa-utils
     networkmanager dbus wpa_supplicant dhcpcd
@@ -105,10 +106,24 @@ auto eth0
 iface eth0 inet dhcp
 EOF
 $SUDO mkdir -p "$R/etc/X11/xorg.conf.d"
-$SUDO tee "$R/etc/X11/xorg.conf.d/20-amdgpu.conf" >/dev/null <<'EOF'
+$SUDO tee "$R/etc/X11/xorg.conf.d/10-input.conf" >/dev/null <<'EOF'
+Section "InputClass"
+    Identifier "libinput pointer"
+    MatchIsPointer "on"
+    Driver "libinput"
+EndSection
+
+Section "InputClass"
+    Identifier "libinput keyboard"
+    MatchIsKeyboard "on"
+    Driver "libinput"
+EndSection
+EOF
+$SUDO tee "$R/etc/X11/xorg.conf.d/20-graphics.conf" >/dev/null <<'EOF'
 Section "Device"
     Identifier "AMD"
     Driver     "amdgpu"
+    Option     "SWcursor" "on"
 EndSection
 EOF
 $SUDO tee "$R/root/.xinitrc" >/dev/null <<'EOF'
@@ -116,12 +131,33 @@ $SUDO tee "$R/root/.xinitrc" >/dev/null <<'EOF'
 exec startxfce4
 EOF
 $SUDO chmod 755 "$R/root/.xinitrc"
+$SUDO mkdir -p "$R/root/.config/xfce4/xfconf/xfce-perchannel-xml"
+$SUDO tee "$R/root/.config/xfce4/xfconf/xfce-perchannel-xml/xfwm4.xml" >/dev/null <<'EOF'
+<?xml version="1.0" encoding="UTF-8"?>
+<channel name="xfwm4" version="1.0">
+  <property name="general" type="empty">
+    <property name="use_compositing" type="bool" value="false"/>
+  </property>
+</channel>
+EOF
 $SUDO tee "$R/etc/motd" >/dev/null <<'EOF'
 Nocturne OS — Alpine base
 Start the desktop with:  startx
 Login as root. The password was set by the build (default: nocturne).
 EOF
 $SUDO chroot "$R" /bin/sh -c "echo 'root:$ROOT_PASSWORD' | chpasswd" >>"$LOG" 2>&1 || true
+
+say "enabling udev and dbus for Xorg input"
+$SUDO chroot "$R" /bin/sh -c '
+rc-update delete mdev sysinit 2>/dev/null || true
+rc-update add udev sysinit
+rc-update add udev-trigger sysinit
+rc-update add udev-settle sysinit
+rc-update add udev-postmount default
+rc-update add dbus default
+addgroup root input 2>/dev/null || true
+addgroup root video 2>/dev/null || true
+' >>"$LOG" 2>&1 || true
 
 if ! $SUDO chroot "$R" /bin/sh -c 'command -v startx && command -v gcc && command -v git' >>"$LOG" 2>&1; then
     say "WARNING: startx, gcc or git is missing; the image will still be made"

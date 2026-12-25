@@ -185,6 +185,12 @@ export LC_TIME=ar_SA.UTF-8
 exec startxfce4
 EOF
 $SUDO chmod 755 "$R/root/.xinitrc"
+# Bundle helper scripts and configs into the image.
+$SUDO mkdir -p "$R/usr/share/nocturne"
+$SUDO cp -r "$PROJECT/scripts" "$R/usr/share/nocturne/" 2>/dev/null || true
+$SUDO cp -r "$PROJECT/configs" "$R/usr/share/nocturne/" 2>/dev/null || true
+$SUDO chmod -R 755 "$R/usr/share/nocturne/scripts" 2>/dev/null || true
+$SUDO ln -sf /usr/share/nocturne/scripts/exe/nocturne-run-exe.sh "$R/usr/local/bin/nocturne-run-exe"
 $SUDO mkdir -p "$R/root/.config/xfce4/xfconf/xfce-perchannel-xml"
 $SUDO tee "$R/root/.config/xfce4/xfconf/xfce-perchannel-xml/xfwm4.xml" >/dev/null <<'EOF'
 <?xml version="1.0" encoding="UTF-8"?>

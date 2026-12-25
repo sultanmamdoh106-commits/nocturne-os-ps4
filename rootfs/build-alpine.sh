@@ -43,6 +43,7 @@ PACKAGES=(
     mesa-dri-gallium mesa-egl mesa-gl mesa-utils
     xorg-server xf86-input-evdev xf86-input-libinput xf86-video-amdgpu xinit
     eudev eudev-openrc udev-init-scripts udev-init-scripts-openrc hwids
+    firefox
     xfce4 xfce4-terminal font-dejavu
     alsa-utils
     networkmanager dbus wpa_supplicant dhcpcd
@@ -101,9 +102,7 @@ $SUDO tee "$R/etc/network/interfaces" >/dev/null <<'EOF'
 auto lo
 iface lo inet loopback
 
-# The PS4 Slim has an Ethernet port. DHCP is enough to get on the network.
-auto eth0
-iface eth0 inet dhcp
+# NetworkManager handles the PS4 Ethernet/Wi-Fi interfaces.
 EOF
 $SUDO mkdir -p "$R/etc/X11/xorg.conf.d"
 $SUDO tee "$R/etc/X11/xorg.conf.d/10-input.conf" >/dev/null <<'EOF'
@@ -155,6 +154,7 @@ rc-update add udev-trigger sysinit
 rc-update add udev-settle sysinit
 rc-update add udev-postmount default
 rc-update add dbus default
+rc-update add networkmanager default
 addgroup root input 2>/dev/null || true
 addgroup root video 2>/dev/null || true
 ' >>"$LOG" 2>&1 || true

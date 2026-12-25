@@ -17,9 +17,9 @@
 # python3, mc, vim, nano), Xorg with the amdgpu driver, mesa, and XFCE.
 set -euo pipefail
 
-ALPINE_VER="${ALPINE_VER:-3.22.8}"
-ALPINE_BRANCH="${ALPINE_BRANCH:-v3.22}"
-IMAGE_SIZE="${IMAGE_SIZE:-2048M}"
+ALPINE_VER="${ALPINE_VER:-3.21.8}"
+ALPINE_BRANCH="${ALPINE_BRANCH:-v3.21}"
+IMAGE_SIZE="${IMAGE_SIZE:-4096M}"
 ROOT_PASSWORD="${ROOT_PASSWORD:-nocturne}"
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -46,7 +46,12 @@ PACKAGES=(
     xorg-server xf86-input-evdev xf86-input-libinput xinit
     eudev eudev-openrc udev-init-scripts udev-init-scripts-openrc hwids
     firefox
-    xfce4 xfce4-terminal thunar vlc xfce4-whiskermenu-plugin xfce4-notifyd light-locker flatpak font-dejavu
+    plasma-desktop plasma-workspace plasma-workspace-x11 sddm
+    konsole dolphin kate ark gwenview okular
+    plasma-nm plasma-pa kscreen powerdevil
+    breeze breeze-icons papirus-icon-theme kvantum
+    elogind polkit-elogind dbus dbus-x11 udisks2 gvfs
+    flatpak font-dejavu
     alsa-utils
     networkmanager dbus wpa_supplicant dhcpcd
 )
@@ -138,46 +143,36 @@ Section "Device"
 EndSection
 EOF
 $SUDO mkdir -p "$R/usr/share/themes" "$R/usr/share/backgrounds" "$R/etc/nocturne" "$R/usr/local/bin"
-# Windows 11 GTK theme (downloaded into the image at build time).
-$SUDO chroot "$R" /bin/sh -c 'cd /tmp && curl -fsSL -o win11.zip https://github.com/zayronxio/windows11-GTKtheme/archive/refs/heads/main.zip && unzip -q win11.zip -d /usr/share/themes && mv /usr/share/themes/windows11-GTKtheme-main /usr/share/themes/Windows11' >>"$LOG" 2>&1 || true
 # Default wallpaper.
 $SUDO cp "$HERE/assets/nocturne-wallpaper.jpg" "$R/usr/share/backgrounds/nocturne-wallpaper.jpg"
 # JSON config that the user can edit.
 $SUDO tee "$R/etc/nocturne/config.json" >/dev/null <<'EOF'
 {
-  "theme": "Windows11",
-  "icon_theme": "Adwaita",
+  "theme": "breeze",
+  "icon_theme": "Papirus-Dark",
   "wallpaper": "/usr/share/backgrounds/nocturne-wallpaper.jpg",
-  "compositor": false,
+  "compositor": true,
   "smooth": true
 }
 EOF
-# Apply the JSON config when the desktop starts.
+# Apply the JSON config when the KDE Plasma session starts.
 $SUDO tee "$R/usr/local/bin/nocturne-apply" >/dev/null <<'EOF'
 #!/bin/sh
 for i in $(seq 1 30); do
-  xfconf-query -c xsettings -p /Net/ThemeName >/dev/null 2>&1 && break
+  pgrep -x plasmashell >/dev/null 2>&1 && break
   sleep 1
 done
-THEME=$(jq -r .theme /etc/nocturne/config.json 2>/dev/null)
+ICON=$(jq -r .icon_theme /etc/nocturne/config.json 2>/dev/null)
 WALL=$(jq -r .wallpaper /etc/nocturne/config.json 2>/dev/null)
-[ -n "$THEME" ] && { xfconf-query -c xsettings -p /Net/ThemeName -s "$THEME" 2>/dev/null || xfconf-query -c xsettings -p /Net/ThemeName -n -t string -s "$THEME" 2>/dev/null; }
-xfconf-query -c xfwm4 -p /general/use_compositing -s false 2>/dev/null || true
-[ -n "$WALL" ] && xfconf-query -c xfce4-desktop -p /backdrop/screen0/monitor0/workspace0/last-image -s "$WALL" 2>/dev/null || true
-# Set the panel clock to 12-hour format.
-for i in $(seq 1 15); do
-  props=$(xfconf-query -c xfce4-panel -l 2>/dev/null | grep 'digital-format')
-  [ -n "$props" ] && break
-  sleep 1
-done
-for p in $props; do
-  xfconf-query -c xfce4-panel -p "$p" -s "%I:%M %p" 2>/dev/null || true
-done
+[ -n "$ICON" ] && kwriteconfig6 --file kdeglobals --group Icons --key Theme "$ICON" 2>/dev/null || true
+[ -n "$WALL" ] && plasma-apply-wallpaperimage "$WALL" 2>/dev/null || true
+plasma-apply-lookandfeel -a org.kde.breeze.desktop 2>/dev/null || true
 EOF
 $SUDO chmod 755 "$R/usr/local/bin/nocturne-apply"
-# Force software GL for Firefox (avoids black lines on PS4).
+# Force software GL for Firefox and KWin (avoids black lines on PS4).
 $SUDO tee "$R/etc/profile.d/nocturne.sh" >/dev/null <<'EOF'
 export LIBGL_ALWAYS_SOFTWARE=1
+export KWIN_COMPOSE=X
 export LANG=ar_SA.UTF-8
 export LC_TIME=ar_SA.UTF-8
 EOF
@@ -185,10 +180,11 @@ $SUDO chmod 644 "$R/etc/profile.d/nocturne.sh"
 $SUDO tee "$R/root/.xinitrc" >/dev/null <<'EOF'
 #!/bin/sh
 export LIBGL_ALWAYS_SOFTWARE=1
+export KWIN_COMPOSE=X
 export LANG=ar_SA.UTF-8
 export LC_TIME=ar_SA.UTF-8
 /usr/local/bin/nocturne-apply &
-exec startxfce4
+exec startplasma-x11
 EOF
 $SUDO chmod 755 "$R/root/.xinitrc"
 # Bundle helper scripts and configs into the image.
@@ -197,15 +193,6 @@ $SUDO cp -r "$PROJECT/scripts" "$R/usr/share/nocturne/" 2>/dev/null || true
 $SUDO cp -r "$PROJECT/configs" "$R/usr/share/nocturne/" 2>/dev/null || true
 $SUDO chmod -R 755 "$R/usr/share/nocturne/scripts" 2>/dev/null || true
 $SUDO ln -sf /usr/share/nocturne/scripts/exe/nocturne-run-exe.sh "$R/usr/local/bin/nocturne-run-exe"
-$SUDO mkdir -p "$R/root/.config/xfce4/xfconf/xfce-perchannel-xml"
-$SUDO tee "$R/root/.config/xfce4/xfconf/xfce-perchannel-xml/xfwm4.xml" >/dev/null <<'EOF'
-<?xml version="1.0" encoding="UTF-8"?>
-<channel name="xfwm4" version="1.0">
-  <property name="general" type="empty">
-    <property name="use_compositing" type="bool" value="false"/>
-  </property>
-</channel>
-EOF
 $SUDO tee "$R/etc/motd" >/dev/null <<'EOF'
 Nocturne OS — Alpine base
 Start the desktop with:  startx
@@ -221,6 +208,7 @@ rc-update add udev-trigger sysinit
 rc-update add udev-settle sysinit
 rc-update add udev-postmount default
 rc-update add dbus default
+rc-update add elogind default
 rc-update add dhcpcd default
 rc-update add chronyd default
 addgroup root input 2>/dev/null || true

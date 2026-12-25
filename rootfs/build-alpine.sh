@@ -19,7 +19,7 @@ set -euo pipefail
 
 ALPINE_VER="${ALPINE_VER:-3.21.8}"
 ALPINE_BRANCH="${ALPINE_BRANCH:-v3.21}"
-IMAGE_SIZE="${IMAGE_SIZE:-4096M}"
+IMAGE_SIZE="${IMAGE_SIZE:-5120M}"
 ROOT_PASSWORD="${ROOT_PASSWORD:-nocturne}"
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -49,11 +49,14 @@ PACKAGES=(
     plasma-desktop plasma-workspace plasma-workspace-x11 sddm
     konsole dolphin kate ark gwenview okular
     plasma-nm plasma-pa kscreen powerdevil
-    breeze breeze-icons papirus-icon-theme kvantum
+    breeze breeze-icons papirus-icon-theme kvantum breeze-gtk
     elogind polkit-elogind dbus dbus-x11 udisks2 gvfs
     flatpak font-dejavu
     alsa-utils
     networkmanager dbus wpa_supplicant dhcpcd
+    qt6-qttools openrc
+    wine wine-mono wine-gecko winetricks
+    chromium
 )
 
 say() { echo "== $*" | tee -a "$LOG"; }
@@ -149,6 +152,7 @@ $SUDO cp "$HERE/assets/nocturne-wallpaper.jpg" "$R/usr/share/backgrounds/nocturn
 $SUDO tee "$R/etc/nocturne/config.json" >/dev/null <<'EOF'
 {
   "theme": "breeze",
+  "kde_theme": "breeze",
   "icon_theme": "Papirus-Dark",
   "wallpaper": "/usr/share/backgrounds/nocturne-wallpaper.jpg",
   "compositor": true,
@@ -158,15 +162,29 @@ EOF
 # Apply the JSON config when the KDE Plasma session starts.
 $SUDO tee "$R/usr/local/bin/nocturne-apply" >/dev/null <<'EOF'
 #!/bin/sh
-for i in $(seq 1 30); do
+# nocturne-apply — put the Nocturne Windows 11 look on the running Plasma session.
+for i in $(seq 1 40); do
   pgrep -x plasmashell >/dev/null 2>&1 && break
   sleep 1
 done
+sleep 2
 ICON=$(jq -r .icon_theme /etc/nocturne/config.json 2>/dev/null)
 WALL=$(jq -r .wallpaper /etc/nocturne/config.json 2>/dev/null)
-[ -n "$ICON" ] && kwriteconfig6 --file kdeglobals --group Icons --key Theme "$ICON" 2>/dev/null || true
-[ -n "$WALL" ] && plasma-apply-wallpaperimage "$WALL" 2>/dev/null || true
-plasma-apply-lookandfeel -a org.kde.breeze.desktop 2>/dev/null || true
+THEME=$(jq -r '.kde_theme // empty' /etc/nocturne/config.json 2>/dev/null)
+
+[ -n "$ICON" ] && kwriteconfig6 --file kdeglobals --group Icons --key Theme "$ICON" 2>/dev/null
+[ -n "$THEME" ] && plasma-apply-desktoptheme "$THEME" 2>/dev/null
+plasma-apply-colorscheme NocturneWin11 2>/dev/null
+[ -n "$WALL" ] && plasma-apply-wallpaperimage "$WALL" 2>/dev/null
+
+# Windows 11 panel: Start at the left, icons in the middle, tray at the right.
+if [ -f /etc/nocturne/nocturne-win11-layout.js ]; then
+  SCRIPT=$(cat /etc/nocturne/nocturne-win11-layout.js)
+  qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "$SCRIPT" >/dev/null 2>&1 \
+    || qdbus org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "$SCRIPT" >/dev/null 2>&1 \
+    || echo "nocturne: could not apply the panel layout" >&2
+fi
+exit 0
 EOF
 $SUDO chmod 755 "$R/usr/local/bin/nocturne-apply"
 # Force software GL for Firefox and KWin (avoids black lines on PS4).
@@ -177,6 +195,37 @@ export LANG=ar_SA.UTF-8
 export LC_TIME=ar_SA.UTF-8
 EOF
 $SUDO chmod 644 "$R/etc/profile.d/nocturne.sh"
+# Performance tuning at every boot (sysctl + zram swap for the shared 5 GB RAM).
+$SUDO mkdir -p "$R/etc/local.d"
+$SUDO tee "$R/etc/local.d/nocturne-perf.start" >/dev/null <<'EOF'
+#!/bin/sh
+/usr/local/bin/nocturne-perf >/dev/null 2>&1 &
+exit 0
+EOF
+$SUDO chmod 755 "$R/etc/local.d/nocturne-perf.start"
+$SUDO tee "$R/usr/local/bin/nocturne-perf" >/dev/null <<'EOF'
+#!/bin/sh
+# nocturne-perf — PS4 performance tuning. Safe to run again.
+sysctl -w vm.swappiness=10 >/dev/null 2>&1 || true
+sysctl -w vm.vfs_cache_pressure=50 >/dev/null 2>&1 || true
+# zram: compressed swap in RAM, so heavy apps do not touch the USB disk.
+if [ -e /sys/block/zram0/disksize ]; then
+  [ "$(cat /sys/block/zram0/disksize 2>/dev/null)" = "0" ] && {
+    modprobe zram 2>/dev/null || true
+    echo lz4 > /sys/block/zram0/comp_algorithm 2>/dev/null || true
+    echo 1024M > /sys/block/zram0/disksize 2>/dev/null || true
+    mkswap /dev/zram0 >/dev/null 2>&1 && swapon -p 100 /dev/zram0 2>/dev/null || true
+  }
+fi
+# Keep the disk quiet: no atime writes on the USB root.
+mount -o remount,noatime / 2>/dev/null || true
+# Off by default: desktop indexer and unused services.
+for s in baloo_file baloo_file_extractor akonadi bluetooth cups; do
+  pkill -x "$s" 2>/dev/null || true
+done
+exit 0
+EOF
+$SUDO chmod 755 "$R/usr/local/bin/nocturne-perf"
 $SUDO tee "$R/root/.xinitrc" >/dev/null <<'EOF'
 #!/bin/sh
 export LIBGL_ALWAYS_SOFTWARE=1
@@ -187,12 +236,49 @@ export LC_TIME=ar_SA.UTF-8
 exec startplasma-x11
 EOF
 $SUDO chmod 755 "$R/root/.xinitrc"
+# Windows 11 look: colour scheme + panel layout shipped in configs/kde.
+$SUDO mkdir -p "$R/usr/share/color-schemes" "$R/etc/nocturne"
+$SUDO cp "$PROJECT/configs/kde/NocturneWin11.colors" "$R/usr/share/color-schemes/" 2>/dev/null || true
+$SUDO cp "$PROJECT/configs/kde/nocturne-win11-layout.js" "$R/etc/nocturne/" 2>/dev/null || true
+# Less drawing work on the PS4 software renderer: no blur, no slide effects.
+$SUDO mkdir -p "$R/etc/xdg"
+$SUDO tee "$R/etc/xdg/kwinrc" >/dev/null <<'EOF'
+[Plugins]
+blurEnabled=false
+contrastEnabled=false
+backgroundcontrastEnabled=false
+slideEnabled=false
+zoomEnabled=false
+wobblywindowsEnabled=false
+[Compositing]
+MaxFPS=30
+EOF
+# No file indexer: it eats CPU and RAM on the console.
+$SUDO tee "$R/etc/xdg/baloofilerc" >/dev/null <<'EOF'
+[Basic Settings]
+Indexing-Enabled=false
+EOF
 # Bundle helper scripts and configs into the image.
 $SUDO mkdir -p "$R/usr/share/nocturne"
 $SUDO cp -r "$PROJECT/scripts" "$R/usr/share/nocturne/" 2>/dev/null || true
 $SUDO cp -r "$PROJECT/configs" "$R/usr/share/nocturne/" 2>/dev/null || true
 $SUDO chmod -R 755 "$R/usr/share/nocturne/scripts" 2>/dev/null || true
 $SUDO ln -sf /usr/share/nocturne/scripts/exe/nocturne-run-exe.sh "$R/usr/local/bin/nocturne-run-exe"
+$SUDO ln -sf /usr/share/nocturne/scripts/workspaces/manage-workspaces.sh "$R/usr/local/bin/nocturne-workspaces"
+$SUDO ln -sf /usr/share/nocturne/scripts/browsers/install-browser.sh "$R/usr/local/bin/nocturne-browser"
+$SUDO ln -sf /usr/share/nocturne/scripts/performance/tune-ps4.sh "$R/usr/local/bin/nocturne-tune"
+# Wine entry in the app menu.
+$SUDO mkdir -p "$R/usr/share/applications"
+$SUDO tee "$R/usr/share/applications/nocturne-wine.desktop" >/dev/null <<'EOF'
+[Desktop Entry]
+Name=Wine (Nocturne)
+Comment=Run Windows exe
+Exec=/usr/local/bin/nocturne-run-exe %f
+Type=Application
+MimeType=application/x-ms-dos-executable;application/x-msdownload;
+Icon=wine
+Categories=System;
+EOF
 $SUDO tee "$R/etc/motd" >/dev/null <<'EOF'
 Nocturne OS — Alpine base
 Start the desktop with:  startx
@@ -211,6 +297,7 @@ rc-update add dbus default
 rc-update add elogind default
 rc-update add dhcpcd default
 rc-update add chronyd default
+rc-update add local default
 addgroup root input 2>/dev/null || true
 addgroup root video 2>/dev/null || true
 ' >>"$LOG" 2>&1 || true

@@ -276,6 +276,7 @@ $SUDO cp -r "$PROJECT/configs" "$R/usr/share/nocturne/" 2>/dev/null || true
 $SUDO chmod -R 755 "$R/usr/share/nocturne/scripts" 2>/dev/null || true
 $SUDO ln -sf /usr/share/nocturne/scripts/exe/nocturne-run-exe.sh "$R/usr/local/bin/nocturne-run-exe"
 $SUDO ln -sf /usr/share/nocturne/scripts/exe/nocturne-exe-doctor.sh "$R/usr/local/bin/nocturne-exe-doctor"
+$SUDO ln -sf /usr/share/nocturne/scripts/exe/nocturne-wine-fix.sh "$R/usr/local/bin/nocturne-wine-fix"
 $SUDO ln -sf /usr/share/nocturne/scripts/workspaces/manage-workspaces.sh "$R/usr/local/bin/nocturne-workspaces"
 $SUDO ln -sf /usr/share/nocturne/scripts/browsers/install-browser.sh "$R/usr/local/bin/nocturne-browser"
 $SUDO ln -sf /usr/share/nocturne/scripts/performance/tune-ps4.sh "$R/usr/local/bin/nocturne-tune"

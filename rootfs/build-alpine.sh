@@ -8,7 +8,7 @@
 # Needs root: it installs packages in a chroot. Run it in GitHub Actions.
 #
 # Result (dist/alpine/):
-#   rootfs.ext4.gz   ext4 image, label nocturne-root, 3900 MiB uncompressed
+#   rootfs.ext4.gz   ext4 image, label nocturne-root, 8192 MiB uncompressed
 #   SHA256SUMS       hashes of the files above
 #   build.log        full log
 #   missing-packages.txt  packages this Alpine release does not offer (if any)
@@ -19,7 +19,7 @@ set -euo pipefail
 
 ALPINE_VER="${ALPINE_VER:-3.21.8}"
 ALPINE_BRANCH="${ALPINE_BRANCH:-v3.21}"
-IMAGE_SIZE="${IMAGE_SIZE:-5120M}"
+IMAGE_SIZE="${IMAGE_SIZE:-8192M}"
 ROOT_PASSWORD="${ROOT_PASSWORD:-nocturne}"
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -47,16 +47,15 @@ PACKAGES=(
     eudev eudev-openrc udev-init-scripts udev-init-scripts-openrc hwids
     firefox
     plasma-desktop plasma-workspace plasma-workspace-x11 sddm
-    konsole dolphin kate ark gwenview okular
+    konsole dolphin kate
     plasma-nm plasma-pa kscreen powerdevil
-    breeze breeze-icons papirus-icon-theme kvantum breeze-gtk
+    kwin kdecoration breeze breeze-icons papirus-icon-theme kvantum breeze-gtk
     elogind polkit-elogind dbus dbus-x11 udisks2 gvfs
-    flatpak font-dejavu
+    font-dejavu
     alsa-utils
     networkmanager dbus wpa_supplicant dhcpcd
     qt6-qttools openrc
     wine
-    chromium
 )
 
 say() { echo "== $*" | tee -a "$LOG"; }
@@ -183,6 +182,8 @@ THEME=$(jq -r '.kde_theme // empty' /etc/nocturne/config.json 2>/dev/null)
 [ -n "$THEME" ] && plasma-apply-desktoptheme "$THEME" 2>/dev/null
 plasma-apply-colorscheme NocturneWin11 2>/dev/null
 [ -n "$WALL" ] && plasma-apply-wallpaperimage "$WALL" 2>/dev/null
+# 12-hour clock, so the panel reads like the console menu.
+kwriteconfig6 --file plasma-localerc --group Formats --key TimeFormat "%I:%M %p" 2>/dev/null || true
 
 # Windows 11 panel: Start at the left, icons in the middle, tray at the right.
 if [ -f /etc/nocturne/nocturne-win11-layout.js ]; then
@@ -210,6 +211,19 @@ $SUDO tee "$R/etc/local.d/nocturne-perf.start" >/dev/null <<'EOF'
 exit 0
 EOF
 $SUDO chmod 755 "$R/etc/local.d/nocturne-perf.start"
+# Clock and USB space at every boot.
+$SUDO tee "$R/etc/local.d/nocturne-time.start" >/dev/null <<'EOF'
+#!/bin/sh
+/usr/local/bin/nocturne-time >/dev/null 2>&1 &
+exit 0
+EOF
+$SUDO chmod 755 "$R/etc/local.d/nocturne-time.start"
+$SUDO tee "$R/etc/local.d/nocturne-usb-space.start" >/dev/null <<'EOF'
+#!/bin/sh
+/usr/local/bin/nocturne-usb-space >/dev/null 2>&1 &
+exit 0
+EOF
+$SUDO chmod 755 "$R/etc/local.d/nocturne-usb-space.start"
 $SUDO tee "$R/usr/local/bin/nocturne-perf" >/dev/null <<'EOF'
 #!/bin/sh
 # nocturne-perf — PS4 performance tuning. Safe to run again.
@@ -259,6 +273,33 @@ zoomEnabled=false
 wobblywindowsEnabled=false
 [Compositing]
 MaxFPS=30
+# Every window gets a titlebar with close, maximize and minimize buttons, and
+# KWin moves the window when the titlebar is dragged with the mouse.
+[org.kde.kdecoration2]
+library=org.kde.breeze
+theme=Breeze
+BorderSize=Normal
+BorderSizeAuto=true
+ButtonsOnLeft=MSE
+ButtonsOnRight=HIAX
+[Windows]
+FocusPolicy=ClickToFocus
+Placement=Smart
+EOF
+# 12-hour clock, Riyadh time.
+$SUDO tee "$R/etc/xdg/plasma-localerc" >/dev/null <<'EOF'
+[Formats]
+TimeFormat=%I:%M %p
+EOF
+# NTP: the console clock steps once at start, then chronyd keeps it correct.
+$SUDO mkdir -p "$R/etc/chrony"
+$SUDO tee "$R/etc/chrony/chrony.conf" >/dev/null <<'EOF'
+pool pool.ntp.org iburst
+driftfile /var/lib/chrony/chrony.drift
+rtcsync
+makestep 1.0 3
+leapsectz right/UTC
+logdir /var/log/chrony
 EOF
 # No file indexer: it eats CPU and RAM on the console.
 $SUDO tee "$R/etc/xdg/baloofilerc" >/dev/null <<'EOF'
@@ -279,6 +320,8 @@ $SUDO ln -sf /usr/share/nocturne/scripts/exe/nocturne-exe-doctor.sh "$R/usr/loca
 $SUDO ln -sf /usr/share/nocturne/scripts/exe/nocturne-wine-fix.sh "$R/usr/local/bin/nocturne-wine-fix"
 $SUDO ln -sf /usr/share/nocturne/scripts/workspaces/manage-workspaces.sh "$R/usr/local/bin/nocturne-workspaces"
 $SUDO ln -sf /usr/share/nocturne/scripts/browsers/install-browser.sh "$R/usr/local/bin/nocturne-browser"
+$SUDO ln -sf /usr/share/nocturne/scripts/system/nocturne-time.sh "$R/usr/local/bin/nocturne-time"
+$SUDO ln -sf /usr/share/nocturne/scripts/storage/nocturne-usb-space.sh "$R/usr/local/bin/nocturne-usb-space"
 $SUDO ln -sf /usr/share/nocturne/scripts/performance/tune-ps4.sh "$R/usr/local/bin/nocturne-tune"
 # Wine entry in the app menu.
 $SUDO mkdir -p "$R/usr/share/applications"
@@ -315,7 +358,7 @@ addgroup root input 2>/dev/null || true
 addgroup root video 2>/dev/null || true
 ' >>"$LOG" 2>&1 || true
 
-for bin in startx gcc git python3 wine chromium konsole dolphin qdbus6 startplasma-x11; do
+for bin in startx gcc git python3 wine kwin_x11 konsole dolphin qdbus6 startplasma-x11; do
     if $SUDO chroot "$R" /bin/sh -c "command -v $bin" >>"$LOG" 2>&1; then
         say "ok: $bin"
     else

@@ -275,16 +275,24 @@ slideEnabled=false
 zoomEnabled=false
 wobblywindowsEnabled=false
 [Compositing]
-MaxFPS=30
-# Every window gets a titlebar with close, maximize and minimize buttons, and
-# KWin moves the window when the titlebar is dragged with the mouse.
+MaxFPS=60
+LatencyPolicy=ForceLowest
+# Every window gets a titlebar with minimize, maximize and close on the right,
+# and KWin moves the window when the titlebar is dragged with the mouse.
 [org.kde.kdecoration2]
 library=org.kde.breeze
 theme=Breeze
 BorderSize=Normal
-BorderSizeAuto=true
-ButtonsOnLeft=MSE
-ButtonsOnRight=HIAX
+BorderSizeAuto=false
+ButtonsOnLeft=
+ButtonsOnRight=IAX
+CloseOnDoubleClickOnMenu=false
+# Hold Alt and drag anywhere to move a window; hold Alt and right-drag to resize.
+[MouseBindings]
+CommandAllKey=Alt
+CommandAll1=Move
+CommandAll2=Resize
+CommandAll3=ShowMenu
 [Windows]
 FocusPolicy=ClickToFocus
 Placement=Smart
@@ -313,6 +321,8 @@ EOF
 # parent does not exist, so ship it ready.
 # Compressed swap size in MiB; nocturne-setup changes it.
 $SUDO printf '1024\n' > "$R/etc/nocturne/zram-mb"
+# First-login setup grows the system file to this many GiB without asking.
+$SUDO printf '250\n' > "$R/etc/nocturne/grow-gib"
 $SUDO mkdir -p "$R/opt/nocturne/prefixes/default"
 $SUDO chmod 755 "$R/opt/nocturne" "$R/opt/nocturne/prefixes"
 # Bundle helper scripts and configs into the image.

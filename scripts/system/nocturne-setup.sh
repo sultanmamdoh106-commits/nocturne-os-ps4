@@ -1,27 +1,30 @@
 #!/bin/sh
-# nocturne-setup — first-boot wizard.
+# nocturne-setup — first-login setup. Runs alone, asks nothing.
 #
-# Asks three questions on the console before the desktop starts:
-#   1. How much space the root filesystem may take from the USB drive.
-#   2. How much compressed swap (zram) to keep in RAM.
-#   3. 30 or 60 frames per second for the desktop.
-# The answers are written to /etc/nocturne/config.json and to kwinrc.
-# Safe to run again: it only changes what is asked.
+#   1. Mounts the USB drive and moves /home to it (nocturne-usb-space).
+#   2. Grows the root filesystem to /etc/nocturne/grow-gib GiB (default 250),
+#      using the free space of the USB drive. resize2fs works online.
+#   3. Turns on zram swap (one third of RAM, 512 MiB to 3 GiB).
+#   4. Sets the desktop to 60 frames per second.
+#
+# No keyboard input, so a 60% keyboard with no arrow keys is fine.
+# Prints one line per step. Safe to run again: it skips what is already done.
 set -u
 
-CONF=/etc/nocturne/config.json
 FLAG=/etc/nocturne/setup-done
 MNT=/mnt/usb
-IMAGE_NAMES="nocturne-root.ext4 rootfs.ext4 nocturne-root.img"
+GIB=$((1024 * 1024))
+TARGET_GIB=$(cat /etc/nocturne/grow-gib 2>/dev/null || echo 250)
+case "$TARGET_GIB" in ''|*[!0-9]*) TARGET_GIB=250 ;; esac
+
+say() { echo "[nocturne] $*"; }
 
 [ "$(id -u)" = 0 ] || { echo "run as root"; exit 1; }
-command -v dialog >/dev/null 2>&1 || { echo "dialog is not installed"; exit 1; }
 
-say() {
-    dialog --title "Nocturne setup" --msgbox "$1" 12 60
-}
+# --- /home on the USB drive -------------------------------------------------
+/usr/local/bin/nocturne-usb-space 2>&1 | sed 's/^/[nocturne] /' || true
 
-# --- 1. the USB drive -------------------------------------------------------
+# --- grow the root filesystem ----------------------------------------------
 mount_usb() {
     mountpoint -q "$MNT" && return 0
     mkdir -p "$MNT"
@@ -33,11 +36,8 @@ mount_usb() {
         [ -b "$dev" ] || continue
         for fs in exfat vfat ntfs3 ext4; do
             mount -t "$fs" -o rw "$dev" "$MNT" 2>/dev/null || continue
-            for name in $IMAGE_NAMES; do
-                if [ -e "$MNT/$name" ]; then
-                    IMAGE_NAME="$name"
-                    return 0
-                fi
+            for name in nocturne-root.ext4 rootfs.ext4 nocturne-root.img; do
+                [ -e "$MNT/$name" ] && return 0
             done
             umount "$MNT" 2>/dev/null || true
         done
@@ -45,119 +45,66 @@ mount_usb() {
     return 1
 }
 
-IMAGE_NAME=""
-IMAGE_PATH=""
-LOOP=""
-
 find_loop() {
-    for name in $IMAGE_NAMES; do
+    for name in nocturne-root.ext4 rootfs.ext4 nocturne-root.img; do
+        [ -e "$MNT/$name" ] || continue
         dev=$(losetup -a 2>/dev/null | grep "/$name" | head -1 | cut -d: -f1)
-        if [ -n "$dev" ]; then
-            LOOP="$dev"
-            IMAGE_NAME="$name"
-            IMAGE_PATH="$MNT/$name"
-            return 0
-        fi
+        [ -n "$dev" ] || continue
+        LOOP=$dev; IMAGE="$MNT/$name"; return 0
     done
     return 1
 }
 
-grow_root() {
-    [ -n "$LOOP" ] || return 1
-    # Free space on the USB drive, minus a small reserve.
-    free_kb=$(df -k "$MNT" 2>/dev/null | awk 'NR==2{print $4}')
-    [ -n "$free_kb" ] || return 1
-    free_kb=$((free_kb - 524288))
-    [ "$free_kb" -gt 1048576 ] || return 1
-    free_g=$((free_kb / 1048576))
-
+if mount_usb && find_loop; then
     now_g=$(( $(blockdev --getsize64 "$LOOP") / 1073741824 ))
-    choice=$(dialog --title "Disk space" --menu \
-        "The system file takes $now_g GiB now. Free on the USB drive: $free_g GiB.
-How much space should the system take?" 16 62 5 \
-        0 "Keep the size as it is" \
-        2 "+2 GiB" \
-        4 "+4 GiB" \
-        8 "+8 GiB" \
-        999 "All free space" 3>&1 1>&2 2>&3) || return 0
-    [ "$choice" -gt 0 ] 2>/dev/null || return 0
-    [ "$choice" = 999 ] && choice=$((free_g > 16 ? 16 : free_g))
-    add_kb=$((choice * 1048576))
-    [ "$add_kb" -gt "$free_kb" ] && add_kb=$free_kb
+    if [ "$now_g" -lt "$TARGET_GIB" ]; then
+        free_kb=$(df -k "$MNT" 2>/dev/null | awk 'NR==2{print $4}')
+        free_kb=${free_kb:-0}
+        free_kb=$((free_kb - 262144))          # keep 256 MiB on the drive
+        want_kb=$(( (TARGET_GIB - now_g) * 1048576 ))
+        [ "$want_kb" -gt "$free_kb" ] && want_kb=$free_kb
+        if [ "$want_kb" -gt 262144 ]; then
+            add_g=$((want_kb / 1048576))
+            say "growing the system file by ${add_g} GiB (this takes a minute)..."
+            cur_kb=$(( $(blockdev --getsize64 "$LOOP") / 1024 ))
+            if truncate -s "$((cur_kb + want_kb))K" "$IMAGE" \
+               && losetup -c "$LOOP" \
+               && resize2fs "$LOOP" >/dev/null 2>&1; then
+                say "root filesystem is now $(( $(blockdev --getsize64 "$LOOP") / 1073741824 )) GiB"
+            else
+                say "could not grow the filesystem; free space stays as it is"
+            fi
+        else
+            say "not enough free space to grow the system file"
+        fi
+    else
+        say "root filesystem already ${now_g} GiB"
+    fi
+else
+    say "no USB data partition found; /home stays on the system file"
+fi
 
-    cur_kb=$(( $(blockdev --getsize64 "$LOOP") / 1024 ))
-    new_kb=$((cur_kb + add_kb))
-    ( dialog --title "Disk space" --infobox "Growing the system file..." 6 50
-      truncate -s "${new_kb}K" "$IMAGE_PATH" || exit 1
-      losetup -c "$LOOP" || exit 1
-      resize2fs "$LOOP" ) 2>/dev/null || { say "Could not grow the filesystem."; return 1; }
-    say "Root filesystem is now $(( new_kb / 1048576 )) GiB.
-Free space: $(df -h / | awk 'NR==2{print $4}')."
-}
-
-# --- 2. RAM -----------------------------------------------------------------
+# --- zram swap --------------------------------------------------------------
 mem_mb=$(awk '/MemTotal/{print int($2/1024)}' /proc/meminfo)
-auto_mb=$((mem_mb / 3))
-[ "$auto_mb" -lt 512 ] && auto_mb=512
-[ "$auto_mb" -gt 3072 ] && auto_mb=3072
-
-set_zram() {
-    size_mb="$1"
-    [ -e /sys/block/zram0/disksize ] || modprobe zram 2>/dev/null || return 1
+zram_mb=$((mem_mb / 3))
+[ "$zram_mb" -lt 512 ] && zram_mb=512
+[ "$zram_mb" -gt 3072 ] && zram_mb=3072
+if [ -e /sys/block/zram0/disksize ]; then
     swapoff /dev/zram0 2>/dev/null || true
     echo lz4 > /sys/block/zram0/comp_algorithm 2>/dev/null || true
-    echo "${size_mb}M" > /sys/block/zram0/disksize 2>/dev/null || return 1
-    mkswap /dev/zram0 >/dev/null 2>&1 && swapon -p 100 /dev/zram0 2>/dev/null || true
-    echo "$size_mb" > /etc/nocturne/zram-mb
-}
-
-ask_ram() {
-    choice=$(dialog --title "Memory" --menu \
-        "RAM on this console: $mem_mb MiB. Compressed swap (zram) uses RAM and
-helps heavy apps. How much swap do you want?" 15 62 4 \
-        512 "512 MiB (light)" \
-        1024 "1024 MiB (balanced)" \
-        "$auto_mb" "Auto: $auto_mb MiB (recommended)" \
-        0 "No swap" 3>&1 1>&2 2>&3) || choice=""
-    case "$choice" in
-        0) swapoff /dev/zram0 2>/dev/null || true; echo 0 > /etc/nocturne/zram-mb ;;
-        "" ) : ;;
-        * ) set_zram "$choice" ;;
-    esac
-}
-
-# --- 3. frames per second ---------------------------------------------------
-ask_fps() {
-    choice=$(dialog --title "Speed" --menu \
-        "How many frames per second for the desktop?" 13 60 3 \
-        30 "30 fps (safe)" \
-        60 "60 fps (smoother, more CPU)" 3>&1 1>&2 2>&3) || choice=""
-    case "$choice" in
-        30|60) sed -i "s/^MaxFPS=.*/MaxFPS=$choice/" /etc/xdg/kwinrc ;;
-    esac
-}
-
-# ---------------------------------------------------------------------------
-ask_usb=$(dialog --title "Nocturne setup" --yesno \
-    "Welcome to Nocturne OS.
-
-Do you want to use the free space on the USB drive for /home and for a bigger
-system?" 14 62 3>&1 1>&2 2>&3) && {
-    if mount_usb && find_loop; then
-        /usr/local/bin/nocturne-usb-space >/dev/null 2>&1 || true
-        grow_root
-    else
-        say "No USB data partition found. /home stays on the system file."
+    if echo "${zram_mb}M" > /sys/block/zram0/disksize 2>/dev/null; then
+        mkswap /dev/zram0 >/dev/null 2>&1 || true
+        swapon -p 100 /dev/zram0 2>/dev/null && say "swap: ${zram_mb} MiB in RAM"
     fi
-}
+    echo "$zram_mb" > /etc/nocturne/zram-mb 2>/dev/null || true
+fi
 
-ask_ram
-ask_fps
+# --- 60 frames per second ---------------------------------------------------
+sed -i 's/^MaxFPS=.*/MaxFPS=60/' /etc/xdg/kwinrc 2>/dev/null || true
 
 mkdir -p /etc/nocturne
 date -u '+%Y-%m-%dT%H:%M:%SZ' > "$FLAG"
-say "Setup is done.
-
-Start the desktop with:  startx
-Change the answers later with:  nocturne-setup"
+say "setup is done. Free space on /:"
+df -h / 2>/dev/null | tail -1
+say "start the desktop with: startx"
 exit 0

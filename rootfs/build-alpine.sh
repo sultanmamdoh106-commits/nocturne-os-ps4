@@ -46,7 +46,7 @@ PACKAGES=(
     xorg-server xf86-input-evdev xf86-input-libinput xinit
     eudev eudev-openrc udev-init-scripts udev-init-scripts-openrc hwids
     firefox
-    xfce4 xfce4-terminal font-dejavu
+    xfce4 xfce4-terminal thunar vlc xfce4-whiskermenu-plugin xfce4-notifyd light-locker flatpak font-dejavu
     alsa-utils
     networkmanager dbus wpa_supplicant dhcpcd
 )
@@ -104,6 +104,12 @@ $SUDO tee "$R/etc/hostname" >/dev/null <<<"nocturne"
 $SUDO mkdir -p "$R/etc"
 $SUDO ln -sf /usr/share/zoneinfo/Asia/Riyadh "$R/etc/localtime"
 echo "Asia/Riyadh" | $SUDO tee "$R/etc/timezone" >/dev/null
+# Performance tuning for PS4 (shared memory).
+$SUDO mkdir -p "$R/etc/sysctl.d"
+$SUDO tee "$R/etc/sysctl.d/99-nocturne.conf" >/dev/null <<'EOF'
+vm.swappiness=10
+vm.vfs_cache_pressure=50
+EOF
 $SUDO tee "$R/etc/network/interfaces" >/dev/null <<'EOF'
 auto lo
 iface lo inet loopback

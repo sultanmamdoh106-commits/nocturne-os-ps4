@@ -154,8 +154,14 @@ xfconf-query -c xfwm4 -p /general/use_compositing -s false 2>/dev/null || true
 [ -n "$WALL" ] && xfconf-query -c xfce4-desktop -p /backdrop/screen0/monitor0/workspace0/last-image -s "$WALL" 2>/dev/null || true
 EOF
 $SUDO chmod 755 "$R/usr/local/bin/nocturne-apply"
+# Force software GL for Firefox (avoids black lines on PS4).
+$SUDO tee "$R/etc/profile.d/nocturne.sh" >/dev/null <<'EOF'
+export LIBGL_ALWAYS_SOFTWARE=1
+EOF
+$SUDO chmod 644 "$R/etc/profile.d/nocturne.sh"
 $SUDO tee "$R/root/.xinitrc" >/dev/null <<'EOF'
 #!/bin/sh
+export LIBGL_ALWAYS_SOFTWARE=1
 /usr/local/bin/nocturne-apply &
 exec startxfce4
 EOF

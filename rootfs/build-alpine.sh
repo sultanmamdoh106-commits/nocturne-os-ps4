@@ -37,11 +37,11 @@ PACKAGES=(
     e2fsprogs e2fsprogs-extra dosfstools exfatprogs ntfs-3g
     busybox-static
     gcc g++ make binutils musl-dev linux-headers git python3 py3-pip
-    nano vim mc htop file tar xz curl wget less rsync
+    nano vim mc htop file tar xz curl wget unzip less rsync jq
     pciutils usbutils kmod procps
     tzdata ca-certificates
     mesa-dri-gallium mesa-egl mesa-gl mesa-utils
-    xorg-server xf86-input-evdev xf86-input-libinput xf86-video-amdgpu xinit
+    xorg-server xf86-input-evdev xf86-input-libinput xinit
     eudev eudev-openrc udev-init-scripts udev-init-scripts-openrc hwids
     firefox
     xfce4 xfce4-terminal font-dejavu
@@ -121,12 +121,42 @@ EOF
 $SUDO tee "$R/etc/X11/xorg.conf.d/20-graphics.conf" >/dev/null <<'EOF'
 Section "Device"
     Identifier "AMD"
-    Driver     "amdgpu"
+    Driver     "modesetting"
     Option     "SWcursor" "on"
 EndSection
 EOF
+$SUDO mkdir -p "$R/usr/share/themes" "$R/usr/share/backgrounds" "$R/etc/nocturne" "$R/usr/local/bin"
+# Windows 11 GTK theme (downloaded into the image at build time).
+$SUDO chroot "$R" /bin/sh -c 'cd /tmp && curl -fsSL -o win11.zip https://github.com/zayronxio/windows11-GTKtheme/archive/refs/heads/main.zip && unzip -q win11.zip -d /usr/share/themes && mv /usr/share/themes/windows11-GTKtheme-main /usr/share/themes/Windows11' >>"$LOG" 2>&1 || true
+# Default wallpaper.
+$SUDO cp "$HERE/assets/nocturne-wallpaper.jpg" "$R/usr/share/backgrounds/nocturne-wallpaper.jpg"
+# JSON config that the user can edit.
+$SUDO tee "$R/etc/nocturne/config.json" >/dev/null <<'EOF'
+{
+  "theme": "Windows11",
+  "icon_theme": "Adwaita",
+  "wallpaper": "/usr/share/backgrounds/nocturne-wallpaper.jpg",
+  "compositor": false,
+  "smooth": true
+}
+EOF
+# Apply the JSON config when the desktop starts.
+$SUDO tee "$R/usr/local/bin/nocturne-apply" >/dev/null <<'EOF'
+#!/bin/sh
+for i in $(seq 1 30); do
+  xfconf-query -c xsettings -p /Net/ThemeName >/dev/null 2>&1 && break
+  sleep 1
+done
+THEME=$(jq -r .theme /etc/nocturne/config.json 2>/dev/null)
+WALL=$(jq -r .wallpaper /etc/nocturne/config.json 2>/dev/null)
+[ -n "$THEME" ] && { xfconf-query -c xsettings -p /Net/ThemeName -s "$THEME" 2>/dev/null || xfconf-query -c xsettings -p /Net/ThemeName -n -t string -s "$THEME" 2>/dev/null; }
+xfconf-query -c xfwm4 -p /general/use_compositing -s false 2>/dev/null || true
+[ -n "$WALL" ] && xfconf-query -c xfce4-desktop -p /backdrop/screen0/monitor0/workspace0/last-image -s "$WALL" 2>/dev/null || true
+EOF
+$SUDO chmod 755 "$R/usr/local/bin/nocturne-apply"
 $SUDO tee "$R/root/.xinitrc" >/dev/null <<'EOF'
 #!/bin/sh
+/usr/local/bin/nocturne-apply &
 exec startxfce4
 EOF
 $SUDO chmod 755 "$R/root/.xinitrc"
@@ -154,7 +184,7 @@ rc-update add udev-trigger sysinit
 rc-update add udev-settle sysinit
 rc-update add udev-postmount default
 rc-update add dbus default
-rc-update add networkmanager default
+rc-update add dhcpcd default
 addgroup root input 2>/dev/null || true
 addgroup root video 2>/dev/null || true
 ' >>"$LOG" 2>&1 || true

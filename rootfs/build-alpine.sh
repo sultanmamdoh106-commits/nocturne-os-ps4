@@ -40,6 +40,8 @@ PACKAGES=(
     nano vim mc htop file tar xz curl wget unzip less rsync jq
     pciutils usbutils kmod procps
     tzdata ca-certificates
+    chrony musl-locales
+    font-noto noto-fonts
     mesa-dri-gallium mesa-egl mesa-gl mesa-utils
     xorg-server xf86-input-evdev xf86-input-libinput xinit
     eudev eudev-openrc udev-init-scripts udev-init-scripts-openrc hwids
@@ -98,6 +100,10 @@ fi
 
 say "configuring the image"
 $SUDO tee "$R/etc/hostname" >/dev/null <<<"nocturne"
+# Saudi time zone (UTC+3), 24h system clock; desktop shows 12h.
+$SUDO mkdir -p "$R/etc"
+$SUDO ln -sf /usr/share/zoneinfo/Asia/Riyadh "$R/etc/localtime"
+echo "Asia/Riyadh" | $SUDO tee "$R/etc/timezone" >/dev/null
 $SUDO tee "$R/etc/network/interfaces" >/dev/null <<'EOF'
 auto lo
 iface lo inet loopback
@@ -152,16 +158,29 @@ WALL=$(jq -r .wallpaper /etc/nocturne/config.json 2>/dev/null)
 [ -n "$THEME" ] && { xfconf-query -c xsettings -p /Net/ThemeName -s "$THEME" 2>/dev/null || xfconf-query -c xsettings -p /Net/ThemeName -n -t string -s "$THEME" 2>/dev/null; }
 xfconf-query -c xfwm4 -p /general/use_compositing -s false 2>/dev/null || true
 [ -n "$WALL" ] && xfconf-query -c xfce4-desktop -p /backdrop/screen0/monitor0/workspace0/last-image -s "$WALL" 2>/dev/null || true
+# Set the panel clock to 12-hour format.
+for i in $(seq 1 15); do
+  props=$(xfconf-query -c xfce4-panel -l 2>/dev/null | grep 'digital-format')
+  [ -n "$props" ] && break
+  sleep 1
+done
+for p in $props; do
+  xfconf-query -c xfce4-panel -p "$p" -s "%I:%M %p" 2>/dev/null || true
+done
 EOF
 $SUDO chmod 755 "$R/usr/local/bin/nocturne-apply"
 # Force software GL for Firefox (avoids black lines on PS4).
 $SUDO tee "$R/etc/profile.d/nocturne.sh" >/dev/null <<'EOF'
 export LIBGL_ALWAYS_SOFTWARE=1
+export LANG=ar_SA.UTF-8
+export LC_TIME=ar_SA.UTF-8
 EOF
 $SUDO chmod 644 "$R/etc/profile.d/nocturne.sh"
 $SUDO tee "$R/root/.xinitrc" >/dev/null <<'EOF'
 #!/bin/sh
 export LIBGL_ALWAYS_SOFTWARE=1
+export LANG=ar_SA.UTF-8
+export LC_TIME=ar_SA.UTF-8
 /usr/local/bin/nocturne-apply &
 exec startxfce4
 EOF
@@ -191,6 +210,7 @@ rc-update add udev-settle sysinit
 rc-update add udev-postmount default
 rc-update add dbus default
 rc-update add dhcpcd default
+rc-update add chronyd default
 addgroup root input 2>/dev/null || true
 addgroup root video 2>/dev/null || true
 ' >>"$LOG" 2>&1 || true

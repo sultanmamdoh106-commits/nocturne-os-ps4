@@ -89,6 +89,11 @@ Do this only after the USB method works. Back up anything you care about first;
 * Check the display: `xrandr --query`, and the sensors: `cat /sys/class/thermal/thermal_zone*/temp`.
 * Update nothing blindly: the kernel must stay the PS4-patched one.
 
+## 5.1 Want a gaming system instead?
+
+Batocera (consoles and emulators) is a separate system with the same boot path.
+See `12-BATOCERA.md`.
+
 ## 6. Getting back to OrbisOS
 
 Power off, remove the USB drive, start the console normally. The Linux session

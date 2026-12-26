@@ -26,19 +26,27 @@
     <keybind key="A-F4"><action name="Close"/></keybind>
     <keybind key="W-F4"><action name="Close"/></keybind>
     <keybind key="W-q"><action name="Close"/></keybind>
+    <keybind key="A-F7"><action name="Move"/></keybind>
+    <keybind key="A-F8"><action name="Resize"/></keybind>
+    <keybind key="A-F10"><action name="ToggleMaximizeFull"/></keybind>
+    <keybind key="W-Up"><action name="UnmaximizeFull"/><action name="MoveResizeTo"><x>0</x><y>0</y><width>100%</width><height>50%</height></action></keybind>
+    <keybind key="W-Down"><action name="UnmaximizeFull"/><action name="MoveResizeTo"><x>0</x><y>-0</y><width>100%</width><height>50%</height></action></keybind>
+    <keybind key="W-Left"><action name="UnmaximizeFull"/><action name="MoveResizeTo"><x>0</x><y>0</y><width>50%</width><height>100%</height></action></keybind>
+    <keybind key="W-Right"><action name="UnmaximizeFull"/><action name="MoveResizeTo"><x>-0</x><y>0</y><width>50%</width><height>100%</height></action></keybind>
+    <!-- Same snap actions without arrow keys (60% keyboards). -->
+    <keybind key="W-h"><action name="UnmaximizeFull"/><action name="MoveResizeTo"><x>0</x><y>0</y><width>50%</width><height>100%</height></action></keybind>
+    <keybind key="W-l"><action name="UnmaximizeFull"/><action name="MoveResizeTo"><x>-0</x><y>0</y><width>50%</width><height>100%</height></action></keybind>
+    <keybind key="W-k"><action name="UnmaximizeFull"/><action name="MoveResizeTo"><x>0</x><y>0</y><width>100%</width><height>50%</height></action></keybind>
+    <keybind key="W-j"><action name="UnmaximizeFull"/><action name="MoveResizeTo"><x>0</x><y>-0</y><width>100%</width><height>50%</height></action></keybind>
     <keybind key="A-Tab"><action name="NextWindow"><dialog>none</dialog></action></keybind>
   </keyboard>
   <mouse>
     <dragThreshold>8</dragThreshold>
     <doubleClickTime>400</doubleClickTime>
-  </mouse>
-  <!-- Drag the titlebar to move a window, drag its border to resize it. Hold
-       Alt and drag anywhere to move a window, so a window with no titlebar can
-       still be moved. -->
-  <mousebindings>
     <context name="Titlebar">
       <mousebind button="Left" action="Press"><action name="Activate"/></mousebind>
       <mousebind button="Left" action="Drag"><action name="Move"/></mousebind>
+      <mousebind button="Left" action="DoubleClick"><action name="ToggleMaximizeFull"/></mousebind>
       <mousebind button="Right" action="Press"><action name="Move"/></mousebind>
       <mousebind button="Right" action="Drag"><action name="Move"/></mousebind>
     </context>
@@ -46,14 +54,18 @@
       <mousebind button="Left" action="Press"><action name="Activate"/></mousebind>
       <mousebind button="Right" action="Press"><action name="Activate"/></mousebind>
       <mousebind button="Left" action="Drag"><action name="Move"/></mousebind>
-      <mousebind button="Right" action="Drag"><action name="Move"/></mousebind>
+      <mousebind button="Right" action="Drag"><action name="Resize"/></mousebind>
       <mousebind button="A-Left" action="Drag"><action name="Move"/></mousebind>
       <mousebind button="A-Right" action="Drag"><action name="Resize"/></mousebind>
     </context>
-  </mousebindings>
+    <context name="Maximize">
+      <mousebind button="Left" action="Press"><action name="Maximize"/></mousebind>
+    </context>
+    <context name="Close">
+      <mousebind button="Left" action="Press"><action name="Close"/></mousebind>
+    </context>
+  </mouse>
   <applications>
-    <!-- Do not force every window to open maximised: a maximised window can
-         not be dragged, and that looked like "the window does not move". -->
     <application class="*"><decor>yes</decor></application>
   </applications>
 </openbox_config>

@@ -20,6 +20,7 @@ class Settings:
 
         self.window = Gtk.Window(title="Nocturne Settings")
         self.window.set_default_size(1100, 720)
+        self.window.connect("key-press-event", self._on_key)
         self.window.connect("destroy", Gtk.main_quit)
 
         outer = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
@@ -38,6 +39,7 @@ class Settings:
         for name, builder in (("Display", self._display_page),
                               ("Audio", self._audio_page),
                               ("Network", self._network_page),
+                              ("Time", self._time_page),
                               ("About", self._about_page)):
             button = Gtk.ToggleButton(label=name)
             button.connect("clicked", self._show, name)
@@ -47,6 +49,13 @@ class Settings:
                 first = button
                 button.set_active(True)
         self.window.show_all()
+
+    def _on_key(self, _widget, event):
+        from gi.repository import Gdk
+        if event.keyval in (Gdk.KEY_Escape, Gdk.KEY_BackSpace):
+            self.Gtk.main_quit()
+            return True
+        return False
 
     def _show(self, button, name):
         self.stack.set_visible_child_name(name)
@@ -127,7 +136,46 @@ class Settings:
         label = Gtk.Label(label=out if ok else "nmcli is not available.")
         label.set_xalign(0)
         listing.pack_start(label, False, False, 0)
+
+        hint = Gtk.Label(label="Wi-Fi from the terminal: nocturne-wifi list\n"
+                               "nocturne-wifi connect \"SSID\" \"password\"\n"
+                               "USB Ethernet/tethering is picked up by NetworkManager.")
+        hint.set_line_wrap(True)
+        hint.set_xalign(0)
+        hint.get_style_context().add_class("dim")
+        listing.pack_start(hint, False, False, 0)
         return self._page(card, listing)
+
+    def _time_page(self):
+        Gtk = self.Gtk
+        card = self._card("Current time")
+        self.time_label = Gtk.Label(label="")
+        self.time_label.set_xalign(0)
+        self.time_label.get_style_context().add_class("value")
+        card.pack_start(self.time_label, False, False, 0)
+
+        sync = Gtk.Button(label="Sync now (NTP)")
+        sync.connect("clicked", self._sync_time)
+        card.pack_start(sync, False, False, 0)
+
+        note = Gtk.Label(label="If the console has no internet, set the time from the "
+                               "phone over the console terminal: date -s 'YYYY-MM-DD HH:MM' "
+                               "then run: nocturne-time. The time is saved for the next boot.")
+        note.set_line_wrap(True)
+        note.set_xalign(0)
+        note.get_style_context().add_class("dim")
+        card.pack_start(note, False, False, 0)
+
+        self._refresh_time()
+        return self._page(card)
+
+    def _refresh_time(self):
+        ok, out = nc.run(["date", "+%Y-%m-%d %I:%M %p"], timeout=2)
+        self.time_label.set_text(out if ok else "date is not available")
+
+    def _sync_time(self, _button):
+        nc.run(["nocturne-time"], timeout=80)
+        self._refresh_time()
 
     def _about_page(self):
         Gtk = self.Gtk

@@ -57,6 +57,8 @@ PACKAGES=(
     font-dejavu
     alsa-utils
     networkmanager dbus wpa_supplicant dhcpcd
+    iwd iw wireless-tools xdotool wmctrl
+    linux-firmware-mediatek linux-firmware-mwifiex
     qt6-qttools openrc
     wine
     # Games: RetroArch plus every emulator core Alpine v3.21 packages.
@@ -226,10 +228,18 @@ $SUDO chmod 755 "$R/etc/local.d/nocturne-perf.start"
 # Clock and USB space at every boot.
 $SUDO tee "$R/etc/local.d/nocturne-time.start" >/dev/null <<'EOF'
 #!/bin/sh
+# Restore the saved time, try NTP, and keep trying in the background.
 /usr/local/bin/nocturne-time >/dev/null 2>&1 &
 exit 0
 EOF
 $SUDO chmod 755 "$R/etc/local.d/nocturne-time.start"
+# Save the clock on shutdown, so a reboot does not fall back to 1970.
+$SUDO tee "$R/etc/local.d/nocturne-time.stop" >/dev/null <<'EOF'
+#!/bin/sh
+date +%s > /etc/nocturne/last-time 2>/dev/null || true
+exit 0
+EOF
+$SUDO chmod 755 "$R/etc/local.d/nocturne-time.stop"
 $SUDO tee "$R/etc/local.d/nocturne-usb-space.start" >/dev/null <<'EOF'
 #!/bin/sh
 /usr/local/bin/nocturne-usb-space >/dev/null 2>&1 &
@@ -341,14 +351,19 @@ $SUDO tee "$R/etc/xdg/plasma-localerc" >/dev/null <<'EOF'
 TimeFormat=%I:%M %p
 EOF
 # NTP: the console clock steps once at start, then chronyd keeps it correct.
-$SUDO mkdir -p "$R/etc/chrony"
+# The PS4 has no saved RTC on the Linux side after a cold boot, so boot with a
+# safe saved time, step to the real time when the net is up, and save it again.
+$SUDO mkdir -p "$R/etc/chrony" "$R/var/lib/chrony"
 $SUDO tee "$R/etc/chrony/chrony.conf" >/dev/null <<'EOF'
 pool pool.ntp.org iburst
 driftfile /var/lib/chrony/chrony.drift
-rtcsync
 makestep 1.0 3
 leapsectz right/UTC
 logdir /var/log/chrony
+EOF
+# First boot (and every boot before net time): do not start in the year 1970.
+$SUDO tee "$R/var/lib/chrony/last-time" >/dev/null <<'EOF'
+2026-01-01 00:00:00
 EOF
 # No file indexer: it eats CPU and RAM on the console.
 $SUDO tee "$R/etc/xdg/baloofilerc" >/dev/null <<'EOF'
@@ -414,6 +429,7 @@ $SUDO ln -sf /usr/share/nocturne/scripts/exe/nocturne-wine-fix.sh "$R/usr/local/
 $SUDO ln -sf /usr/share/nocturne/scripts/workspaces/manage-workspaces.sh "$R/usr/local/bin/nocturne-workspaces"
 $SUDO ln -sf /usr/share/nocturne/scripts/browsers/install-browser.sh "$R/usr/local/bin/nocturne-browser"
 $SUDO ln -sf /usr/share/nocturne/scripts/system/nocturne-time.sh "$R/usr/local/bin/nocturne-time"
+$SUDO ln -sf /usr/share/nocturne/scripts/system/nocturne-wifi.sh "$R/usr/local/bin/nocturne-wifi"
 $SUDO ln -sf /usr/share/nocturne/scripts/storage/nocturne-usb-space.sh "$R/usr/local/bin/nocturne-usb-space"
 $SUDO ln -sf /usr/share/nocturne/scripts/system/nocturne-setup.sh "$R/usr/local/bin/nocturne-setup"
 # First boot: ask about space, RAM and frames before the desktop starts.
@@ -482,7 +498,9 @@ rc-update add udev-settle sysinit
 rc-update add udev-postmount default
 rc-update add dbus default
 rc-update add elogind default
-rc-update add dhcpcd default
+# NetworkManager owns DHCP and Wi-Fi; dhcpcd stays installed for manual use.
+rc-update del dhcpcd default 2>/dev/null || true
+rc-update add networkmanager default
 rc-update add chronyd default
 rc-update add local default
 addgroup root input 2>/dev/null || true

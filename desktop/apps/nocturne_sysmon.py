@@ -42,6 +42,7 @@ class Monitor:
 
         self.window = Gtk.Window(title="Nocturne System Monitor")
         self.window.set_default_size(1000, 640)
+        self.window.connect("key-press-event", self._on_key)
         self.window.connect("destroy", Gtk.main_quit)
 
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
@@ -80,6 +81,13 @@ class Monitor:
         self.window.show_all()
         GLib.timeout_add(1000, self._tick)
         self._tick()
+
+    def _on_key(self, _widget, event):
+        from gi.repository import Gdk
+        if event.keyval in (Gdk.KEY_Escape, Gdk.KEY_BackSpace, Gdk.KEY_q):
+            self.Gtk.main_quit()
+            return True
+        return False
 
     def _tick(self):
         total, idle = cpu_sample()
